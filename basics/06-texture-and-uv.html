@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>入门 6：给矩形贴图 & 彻底搞懂 UV 坐标</title>
+  <link rel="stylesheet" href="./lesson.css" />
+  <style>
+    .tex-preview-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: #12151f;
+      border: 1px solid #252b3d;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: #94a3b8;
+    }
+    .tex-preview-row canvas {
+      width: 112px;
+      height: 80px;
+      border-radius: 6px;
+      border: 1px solid #38415a;
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top-bar">
+      <div>
+        <span class="badge">本课只学 1 个概念：贴图 (Texture) + UV 坐标 + 1 行滤镜</span>
+        <h2>入门 6：把一张图片“贴”到矩形上，顺手写个变灰/反色滤镜！</h2>
+        <p class="subtitle">原理和第 4 课完全一样：把“传顶点颜色 <code>a_color</code>”换成“传贴图坐标 <code>a_uv</code>”，<code>fs</code> 再拿坐标去照片里吸取像素颜色！</p>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="card-hd">
+          <span>实时 WebGL2 渲染结果</span>
+          <span class="sub">矩形 6 个顶点贴上 0 号槽图片</span>
+        </div>
+        <div class="card-bd">
+          <div class="stage-box">
+            <canvas id="gl" width="460" height="340"></canvas>
+          </div>
+
+          <!-- 展示用来贴图的原始 2D 画布，让用户亲眼看到“原图长啥样” -->
+          <div class="tex-preview-row">
+            <canvas id="source-preview" width="256" height="184"></canvas>
+            <div>
+              <b style="color:#f1f5f9;">👆 这是用来贴图的“原图”（Canvas 2D 生成）</b><br />
+              为了方便观察，我们在原图四个角标了 UV 坐标和 <b>UP ↑</b> 箭头。WebGL 把它上传到 <b>0 号贴图槽位</b>，再贴到上方矩形里。
+            </div>
+          </div>
+
+          <div class="controls">
+            <div class="ctrl-row">
+              <label>
+                <input type="checkbox" id="chk-flip" checked />
+                翻转 Y 轴（<code>1.0 - a_uv.y</code>）
+              </label>
+              <span class="val-pill" id="val-flip" style="min-width:110px;">已翻转（正立）</span>
+            </div>
+            <div class="ctrl-row">
+              <label>UV 采样范围（拖动看“裁切原图”）</label>
+              <input id="sl-uv" type="range" min="0.25" max="1.0" step="0.05" value="1.0" />
+              <span class="val-pill" id="val-uv">0 ~ 1.00</span>
+            </div>
+            <div class="ctrl-row">
+              <label>1 行代码滤镜（只改 <code>fs</code> 最后一行）</label>
+              <div class="btn-group" id="filter-group">
+                <button class="btn active" data-filter="0">原图</button>
+                <button class="btn" data-filter="1">黑白变灰</button>
+                <button class="btn" data-filter="2">底片反色</button>
+                <button class="btn" data-filter="3">暖色滤镜</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <span>本课核心代码（绿条 = 贴图全部关键代码）</span>
+          <span class="sub">零隐藏魔术：显式绑定 0 号槽</span>
+        </div>
+        <pre class="code" id="live-code"></pre>
+        <div class="explain">
+          <p><b>① 什么是 <code>UV</code>？</b><br />
+          就是<b>图片上的百分比坐标</b>（范围永远是 <code>0.0 ~ 1.0</code>）：左下 <code>(0, 0)</code>，右上 <code>(1, 1)</code>，正中心 <code>(0.5, 0.5)</code>。不管图片是 100px 还是 4K，UV 永远是 0 到 1！</p>
+          <p><b>② 为什么要翻转 Y 轴（<code>1.0 - a_uv.y</code>）？</b><br />
+          取消左侧勾选亲眼看看！图片/Canvas 2D 的原点在<b>左上角</b>，而 WebGL 的原点在<b>左下角</b>，不翻一下图就会上下倒立。</p>
+          <p><b>③ 怎么把图片连到 <code>u_tex</code>？</b><br />
+          显式记住这两句就行：<code>gl.activeTexture(gl.TEXTURE0)</code> 把图片插进 <b>0 号槽</b>，再用 <code>gl.uniform1i(uTexLoc, 0)</code> 告诉 Shader 去 0 号槽读！</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="try-box">
+      <h4>🎉 恭喜通关 WebGL 零基础 6 课！</h4>
+      <ul>
+        <li>先取消勾选 <b>翻转 Y 轴</b>，亲眼看 <code>UP ↑</code> 变成倒立，再勾回来——以后再也不会忘为什么有 <code>1.0 - y</code>。</li>
+        <li>拖动 <b>UV 采样范围</b> 到 <code>0.5</code>，看矩形只放大显示了原图的左下 1/4；再切换 4 个滤镜按钮，体会“滤镜不过是在 <code>fs</code> 里改一下 <code>color.rgb</code>”。</li>
+        <li>你现在已经掌握了 <b>NDC 坐标、<code>uniform</code>、Buffer/<code>attribute</code>、<code>varying</code>、2D 变换、贴图与 UV</b>——WebGL 90% 的核心基础全都在你手里了！随时可以去挑战外层的进阶实战教程。</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a class="nav-link" href="./05-transform-2d.html" onclick="return goNav(event, './05-transform-2d.html')">← 上一课：2D 平移缩放旋转</a>
+      <a class="nav-link next" href="../index.html" target="_top">🔥 前往进阶实战：Predy 引擎 →</a>
+    </div>
+  </div>
+
+  <script type="module">
+    import { createProgram, setAttribute, createTextureFromSource } from '../lib/mini-gl.js';
+
+    // 1. 画一张自带坐标标记和方向箭头的测试图片（方便看清 UV 和翻转！）
+    function drawTestSticker(canvas) {
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width, h = canvas.height;
+
+      // 背景渐变
+      const grad = ctx.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, '#1e3a5f');
+      grad.addColorStop(1, '#312e81');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // 4×4 格子方便看裁切
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i < 4; i++) {
+        ctx.beginPath();
+        ctx.moveTo((w / 4) * i, 0); ctx.lineTo((w / 4) * i, h);
+        ctx.moveTo(0, (h / 4) * i); ctx.lineTo(w, (h / 4) * i);
+        ctx.stroke();
+      }
+
+      // 橙色圆角徽章 + 朝上文字
+      ctx.fillStyle = '#ff642d';
+      ctx.beginPath();
+      ctx.roundRect(42, 46, w - 84, h - 92, 18);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 28px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('UP ↑ 正面', w / 2, h / 2 - 10);
+      ctx.font = '13px ui-monospace, Menlo, monospace';
+      ctx.fillStyle = '#fde68a';
+      ctx.fillText('WebGL Texture', w / 2, h / 2 + 20);
+
+      // 标出四角 UV 提示
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 12px ui-monospace, Menlo, monospace';
+      ctx.textAlign = 'left';  ctx.fillText('(0,1)', 8, 16);
+      ctx.textAlign = 'right'; ctx.fillText('(1,1)', w - 8, 16);
+      ctx.textAlign = 'left';  ctx.fillText('(0,0)', 8, h - 8);
+      ctx.textAlign = 'right'; ctx.fillText('(1,0)', w - 8, h - 8);
+    }
+
+    const previewCanvas = document.getElementById('source-preview');
+    drawTestSticker(previewCanvas);
+
+    const glCanvas = document.getElementById('gl');
+    const gl = glCanvas.getContext('webgl2');
+
+    const vs = `
+      attribute vec2 a_pos;
+      attribute vec2 a_uv;    // 每个顶点的贴图坐标 (0.0 ~ 1.0)
+      varying   vec2 v_uv;    // 交给显卡插值到矩形内每个像素
+
+      uniform float u_flipY;  // 1.0 表示翻转 Y 轴，0.0 表示不翻转
+      uniform float u_uvMax;  // UV 采样上限 (默认 1.0)
+
+      void main() {
+        gl_Position = vec4(a_pos, 0.0, 1.0);
+        vec2 uv = a_uv * u_uvMax;
+        v_uv = u_flipY > 0.5 ? vec2(uv.x, 1.0 - uv.y) : uv;
+      }
+    `;
+
+    const fs = `
+      precision mediump float;
+      varying vec2 v_uv;
+      uniform sampler2D u_tex;  // 指向 0 号贴图槽位
+      uniform int u_filter;     // 0=原图, 1=变灰, 2=反色, 3=暖色
+
+      void main() {
+        vec4 color = texture2D(u_tex, v_uv); // 去照片的 v_uv 位置吸颜色！
+        if (u_filter == 1) {
+          float gray = dot(color.rgb, vec3(0.299, 0.587, 0.114));
+          color.rgb = vec3(gray);
+        } else if (u_filter == 2) {
+          color.rgb = 1.0 - color.rgb;
+        } else if (u_filter == 3) {
+          color.rgb *= vec3(1.25, 0.95, 0.72);
+        }
+        gl_FragColor = color;
+      }
+    `;
+
+    const program = createProgram(gl, vs, fs);
+    gl.useProgram(program);
+
+    // 2 个三角形拼矩形 + 对应的 6 个 UV 坐标
+    setAttribute(gl, program, 'a_pos', [
+      -0.78,  0.72,   -0.78, -0.72,    0.78,  0.72,
+      -0.78, -0.72,    0.78, -0.72,    0.78,  0.72,
+    ], 2);
+    setAttribute(gl, program, 'a_uv', [
+       0.0,  1.0,    0.0,  0.0,    1.0,  1.0,
+       0.0,  0.0,    1.0,  0.0,    1.0,  1.0,
+    ], 2);
+
+    // 显式激活 0 号贴图槽位，上传图片，并告诉 u_tex 去 0 号槽读！
+    gl.activeTexture(gl.TEXTURE0);
+    createTextureFromSource(gl, previewCanvas, false);
+    const uTexLoc = gl.getUniformLocation(program, 'u_tex');
+    gl.uniform1i(uTexLoc, 0);
+
+    const uFlipLoc   = gl.getUniformLocation(program, 'u_flipY');
+    const uUvMaxLoc  = gl.getUniformLocation(program, 'u_uvMax');
+    const uFilterLoc = gl.getUniformLocation(program, 'u_filter');
+
+    let flipY = true;
+    let uvMax = 1.0;
+    let filterMode = 0;
+
+    function render() {
+      gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+      gl.clearColor(0.055, 0.067, 0.102, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+
+      gl.uniform1f(uFlipLoc, flipY ? 1.0 : 0.0);
+      gl.uniform1f(uUvMaxLoc, uvMax);
+      gl.uniform1i(uFilterLoc, filterMode);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+      document.getElementById('val-flip').textContent = flipY ? '已翻转（正立）' : '未翻转（倒立！）';
+      document.getElementById('val-uv').textContent = `0 ~ ${uvMax.toFixed(2)}`;
+
+      const uvExpr = flipY
+        ? (uvMax === 1 ? 'vec2(a_uv.x, 1.0 - a_uv.y)' : `vec2(a_uv.x*${uvMax.toFixed(2)}, 1.0 - a_uv.y*${uvMax.toFixed(2)})`)
+        : (uvMax === 1 ? 'a_uv' : `a_uv * ${uvMax.toFixed(2)}`);
+
+      const filterLine = [
+        `<span class="cl new">    <span class="k-out">gl_FragColor</span> = color; <span class="k-cmt">// 原图直接输出</span></span>`,
+        `<span class="cl new">    float gray = dot(color.rgb, vec3(0.299, 0.587, 0.114));</span>\n<span class="cl new">    <span class="k-out">gl_FragColor</span> = vec4(vec3(gray), 1.0); <span class="k-cmt">// 1行黑白滤镜</span></span>`,
+        `<span class="cl new">    <span class="k-out">gl_FragColor</span> = vec4(1.0 - color.rgb, 1.0); <span class="k-cmt">// 1行反色滤镜</span></span>`,
+        `<span class="cl new">    <span class="k-out">gl_FragColor</span> = vec4(color.rgb * vec3(1.25, 0.95, 0.72), 1.0);</span>`,
+      ][filterMode];
+
+      document.getElementById('live-code').innerHTML = [
+        `<span class="cl">const vs = \`</span>`,
+        `<span class="cl">  attribute vec2 a_pos;</span>`,
+        `<span class="cl new">  <span class="k-kw">attribute</span> vec2 a_uv;  <span class="k-cmt">// 4个角的贴图坐标 (0~1)</span></span>`,
+        `<span class="cl new">  <span class="k-v">varying</span>   vec2 v_uv;</span>`,
+        `<span class="cl">  void main() {</span>`,
+        `<span class="cl">    gl_Position = vec4(a_pos, 0.0, 1.0);</span>`,
+        `<span class="cl new">    <span class="k-v">v_uv</span> = <span class="k-num">${uvExpr}</span>;</span>`,
+        `<span class="cl">  }</span>`,
+        `<span class="cl">\`;</span>`,
+        `<span class="cl">const fs = \`</span>`,
+        `<span class="cl">  precision mediump float;</span>`,
+        `<span class="cl new">  <span class="k-v">varying</span> vec2 v_uv;</span>`,
+        `<span class="cl new">  <span class="k-u">uniform</span> sampler2D u_tex; <span class="k-cmt">// 贴图采样器</span></span>`,
+        `<span class="cl">  void main() {</span>`,
+        `<span class="cl new">    vec4 color = <span class="k-kw">texture2D</span>(<span class="k-u">u_tex</span>, <span class="k-v">v_uv</span>); <span class="k-cmt">// 吸取像素色</span></span>`,
+        filterLine,
+        `<span class="cl">  }</span>`,
+        `<span class="cl">\`;</span>`,
+        `<span class="cl"></span>`,
+        `<span class="cl"><span class="k-cmt">// JS 侧：把图片传进 0 号贴图槽，并让 u_tex 指向 0 号槽</span></span>`,
+        `<span class="cl new">gl.activeTexture(gl.TEXTURE0);</span>`,
+        `<span class="cl new">createTextureFromSource(gl, sourceCanvas, false);</span>`,
+        `<span class="cl new">gl.uniform1i(gl.getUniformLocation(program, 'u_tex'), <span class="k-num">0</span>);</span>`,
+      ].join('');
+    }
+
+    document.getElementById('chk-flip').addEventListener('change', e => { flipY = e.target.checked; render(); });
+    document.getElementById('sl-uv').addEventListener('input', e => { uvMax = parseFloat(e.target.value); render(); });
+    document.querySelectorAll('#filter-group .btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#filter-group .btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        filterMode = Number(btn.dataset.filter);
+        render();
+      });
+    });
+
+    window.goNav = (e, href) => {
+      if (window.parent && window.parent !== window) {
+        e.preventDefault();
+        window.parent.postMessage({ type: 'navigate', href }, '*');
+        return false;
+      }
+      return true;
+    };
+
+    render();
+  </script>
+</body>
+</html>

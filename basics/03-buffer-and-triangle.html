@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>入门 3：Buffer、attribute 与画出三角形</title>
+  <link rel="stylesheet" href="./lesson.css" />
+  <style>
+    .mem-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .mem-cell {
+      background: #12151f;
+      border: 1px solid #2a3248;
+      border-radius: 6px;
+      padding: 7px 8px;
+      text-align: center;
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 11.5px;
+    }
+    .mem-cell .tag {
+      display: block;
+      font-size: 10.5px;
+      color: #94a3b8;
+      margin-bottom: 2px;
+    }
+    .mem-cell b { color: #38bdf8; }
+    .mem-cell.inactive { opacity: 0.35; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top-bar">
+      <div>
+        <span class="badge">本课只学 1 个概念：attribute（一次给显卡喂多个顶点）</span>
+        <h2>入门 3：用数组一次传 3 个点，连出第一个三角形！</h2>
+        <p class="subtitle"><code>uniform</code> 每次只能传 1 个公共值；要一次传 3 个不同的点，就需要把数组装进显存（Buffer），通过 <code>attribute</code> 切片喂给 <code>vs</code>。</p>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="card-hd">
+          <span>实时 WebGL2 画布（可直接拖动 3 个白色小圆点）</span>
+          <span class="sub">鼠标拖拽顶点</span>
+        </div>
+        <div class="card-bd">
+          <div class="stage-box">
+            <canvas id="gl" width="460" height="340" style="cursor: grab;"></canvas>
+            <canvas id="overlay" class="overlay" width="460" height="340"></canvas>
+          </div>
+
+          <!-- 内存切片可视化 -->
+          <div class="mem-strip" id="mem-strip"></div>
+
+          <div class="controls">
+            <div class="ctrl-row">
+              <label>绘制模式（<code>gl.drawArrays</code> 第 1 个参数）</label>
+              <div class="btn-group" id="mode-group">
+                <button class="btn" data-mode="POINTS">gl.POINTS (点)</button>
+                <button class="btn" data-mode="LINE_LOOP">gl.LINE_LOOP (线框)</button>
+                <button class="btn active" data-mode="TRIANGLES">gl.TRIANGLES (实心面)</button>
+              </div>
+            </div>
+            <div class="ctrl-row">
+              <label>绘制顶点数（<code>gl.drawArrays</code> 第 3 个参数）</label>
+              <div class="btn-group" id="count-group">
+                <button class="btn" data-count="1">1 个</button>
+                <button class="btn" data-count="2">2 个</button>
+                <button class="btn active" data-count="3">3 个</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <span>本课核心代码（绿条 = 唯一新增）</span>
+          <span class="sub">positions 随拖动同步更新</span>
+        </div>
+        <pre class="code" id="live-code"></pre>
+        <div class="explain">
+          <p><b>① <code>attribute</code> 和 <code>uniform</code> 的区别一眼看穿：</b><br />
+          - <code>uniform</code>：3 个点拿到的都是<b>同一个值</b>（比如统一的填充色）。<br />
+          - <code>attribute</code>：3 个点拿到的<b>各不相同</b>（v0 拿到第 1 对 XY，v1 拿到第 2 对 XY，v2 拿到第 3 对 XY）。</p>
+          <p><b>② <code>setAttribute(gl, program, 'a_pos', positions, 2)</code> 内部干了啥？</b><br />
+          就 3 句话，不用死背：<b>在显卡开块空地（Buffer）→ 把 JS 数组转成二进制倒进去 → 告诉显卡“每次切 2 个数喂给 <code>a_pos</code>”</b>。</p>
+          <p><b>③ 为什么只有 3 个点就能画出几万像素的三角形？</b><br />
+          选 <code>gl.TRIANGLES</code> 时，显卡会自动把每 3 个点围起来，把里面所有像素填满！</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="try-box">
+      <h4>🧪 30 秒小实验</h4>
+      <ul>
+        <li>依次点 <b>gl.POINTS → gl.LINE_LOOP → gl.TRIANGLES</b>：顶点数组完全没变，仅仅换了一个绘制模式，3 个点就变成了线框、实心三角形！</li>
+        <li>在画布上拖一下 <code>v0</code>、<code>v1</code>、<code>v2</code>，看底下 3 个内存格子和右侧 <code>positions</code> 数组是如何一一对应的。</li>
+        <li>把“绘制顶点数”改成 <b>2 个</b>：在 <code>TRIANGLES</code> 模式下画面会空掉，因为凑不齐 3 个点就拼不成三角形！</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a class="nav-link" href="./02-uniform-and-motion.html" onclick="return goNav(event, './02-uniform-and-motion.html')">← 上一课：uniform 传参</a>
+      <a class="nav-link next" href="./04-varying-gradient.html" onclick="return goNav(event, './04-varying-gradient.html')">下一课：varying 颜色插值 →</a>
+    </div>
+  </div>
+
+  <script type="module">
+    import { createProgram, setAttribute } from '../lib/mini-gl.js';
+
+    const glCanvas = document.getElementById('gl');
+    const gl = glCanvas.getContext('webgl2');
+    const ovCanvas = document.getElementById('overlay');
+    const octx = ovCanvas.getContext('2d');
+
+    const vs = `
+      attribute vec2 a_pos; // 每个顶点都会切到自己专属的 (x, y)
+
+      void main() {
+        gl_Position = vec4(a_pos, 0.0, 1.0);
+        gl_PointSize = 14.0; // 切到 gl.POINTS 模式时让点清晰可见
+      }
+    `;
+
+    const fs = `
+      precision mediump float;
+      void main() {
+        gl_FragColor = vec4(0.22, 0.74, 0.97, 1.0); // 统一涂成天蓝色
+      }
+    `;
+
+    const program = createProgram(gl, vs, fs);
+    gl.useProgram(program);
+
+    // 3 个顶点的 NDC 坐标（6 个数字，每 2 个为 1 组）
+    const verts = [
+      [ 0.0,  0.65], // v0
+      [-0.65, -0.55], // v1
+      [ 0.65, -0.55], // v2
+    ];
+
+    let drawModeName = 'TRIANGLES';
+    let drawCount = 3;
+    let draggingIndex = -1;
+
+    function ndcToPx(nx, ny) {
+      return [
+        ((nx + 1) / 2) * ovCanvas.width,
+        ((1 - ny) / 2) * ovCanvas.height,
+      ];
+    }
+
+    function drawOverlay() {
+      const w = ovCanvas.width, h = ovCanvas.height;
+      octx.clearRect(0, 0, w, h);
+
+      // 坐标轴虚线
+      octx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+      octx.setLineDash([4, 4]);
+      octx.beginPath();
+      octx.moveTo(0, h / 2); octx.lineTo(w, h / 2);
+      octx.moveTo(w / 2, 0); octx.lineTo(w / 2, h);
+      octx.stroke();
+      octx.setLineDash([]);
+
+      // 绘制可拖拽的顶点手柄
+      verts.forEach(([nx, ny], i) => {
+        const [px, py] = ndcToPx(nx, ny);
+        const active = i < drawCount;
+        octx.beginPath();
+        octx.arc(px, py, 8, 0, Math.PI * 2);
+        octx.fillStyle = active ? '#ffffff' : 'rgba(255,255,255,0.25)';
+        octx.fill();
+        octx.lineWidth = 2;
+        octx.strokeStyle = '#0f1117';
+        octx.stroke();
+
+        octx.fillStyle = active ? '#fbbf24' : '#64748b';
+        octx.font = 'bold 12px ui-monospace, Menlo, monospace';
+        octx.textAlign = 'center';
+        octx.fillText(`v${i}`, px, py - 13);
+      });
+    }
+
+    function render() {
+      const flatPositions = verts.flat();
+      // 把 6 个数上传显存，告诉显卡每 2 个数切 1 份喂给 a_pos
+      setAttribute(gl, program, 'a_pos', flatPositions, 2);
+
+      gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+      gl.clearColor(0.055, 0.067, 0.102, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.drawArrays(gl[drawModeName], 0, drawCount);
+
+      drawOverlay();
+
+      // 更新底部内存条
+      document.getElementById('mem-strip').innerHTML = verts.map((v, i) => `
+        <div class="mem-cell ${i >= drawCount ? 'inactive' : ''}">
+          <span class="tag">第 ${i} 份 → vs 的 a_pos</span>
+          <b>[${v[0].toFixed(2)}, ${v[1].toFixed(2)}]</b>
+        </div>
+      `).join('');
+
+      // 更新右侧联动代码
+      const p0 = `${verts[0][0].toFixed(2)}, ${verts[0][1].toFixed(2)}`;
+      const p1 = `${verts[1][0].toFixed(2)}, ${verts[1][1].toFixed(2)}`;
+      const p2 = `${verts[2][0].toFixed(2)}, ${verts[2][1].toFixed(2)}`;
+
+      document.getElementById('live-code').innerHTML = [
+        `<span class="cl">const vs = \`</span>`,
+        `<span class="cl new">  <span class="k-kw">attribute</span> vec2 a_pos; <span class="k-cmt">// 每个顶点各吃 1 份</span></span>`,
+        `<span class="cl">  void main() {</span>`,
+        `<span class="cl new">    <span class="k-out">gl_Position</span> = vec4(<span class="k-kw">a_pos</span>, 0.0, 1.0);</span>`,
+        `<span class="cl">    <span class="k-out">gl_PointSize</span> = 14.0;</span>`,
+        `<span class="cl">  }</span>`,
+        `<span class="cl">\`;</span>`,
+        `<span class="cl"></span>`,
+        `<span class="cl"><span class="k-cmt">// 1. 准备 3 个顶点的坐标（共 6 个数）</span></span>`,
+        `<span class="cl new">const positions = [</span>`,
+        `<span class="cl new">  <span class="k-num">${p0}</span>,  <span class="k-cmt">// v0</span></span>`,
+        `<span class="cl new">  <span class="k-num">${p1}</span>,  <span class="k-cmt">// v1</span></span>`,
+        `<span class="cl new">  <span class="k-num">${p2}</span>,  <span class="k-cmt">// v2</span></span>`,
+        `<span class="cl new">];</span>`,
+        `<span class="cl"></span>`,
+        `<span class="cl"><span class="k-cmt">// 2. 灌进显存，并规定“每 2 个数切 1 份给 a_pos”</span></span>`,
+        `<span class="cl new">setAttribute(gl, program, 'a_pos', positions, <span class="k-num">2</span>);</span>`,
+        `<span class="cl"></span>`,
+        `<span class="cl"><span class="k-cmt">// 3. 按选定模式绘制 ${drawCount} 个顶点</span></span>`,
+        `<span class="cl new">gl.drawArrays(<span class="k-kw">gl.${drawModeName}</span>, 0, <span class="k-num">${drawCount}</span>);</span>`,
+      ].join('');
+    }
+
+    // 鼠标拖拽 3 个顶点
+    function getMouseNdc(e) {
+      const rect = glCanvas.getBoundingClientRect();
+      const px = (e.clientX - rect.left) * (ovCanvas.width / rect.width);
+      const py = (e.clientY - rect.top) * (ovCanvas.height / rect.height);
+      const nx = (px / ovCanvas.width) * 2 - 1;
+      const ny = 1 - (py / ovCanvas.height) * 2;
+      return { px, py, nx, ny };
+    }
+
+    glCanvas.addEventListener('pointerdown', (e) => {
+      const { px, py } = getMouseNdc(e);
+      let best = -1, bestDist = 26;
+      verts.forEach(([vx, vy], i) => {
+        const [x, y] = ndcToPx(vx, vy);
+        const d = Math.hypot(x - px, y - py);
+        if (d < bestDist) { bestDist = d; best = i; }
+      });
+      if (best !== -1) {
+        draggingIndex = best;
+        glCanvas.setPointerCapture(e.pointerId);
+        glCanvas.style.cursor = 'grabbing';
+      }
+    });
+
+    glCanvas.addEventListener('pointermove', (e) => {
+      if (draggingIndex === -1) return;
+      const { nx, ny } = getMouseNdc(e);
+      verts[draggingIndex] = [
+        Math.max(-0.92, Math.min(0.92, nx)),
+        Math.max(-0.92, Math.min(0.92, ny)),
+      ];
+      render();
+    });
+
+    glCanvas.addEventListener('pointerup', () => {
+      draggingIndex = -1;
+      glCanvas.style.cursor = 'grab';
+    });
+
+    document.querySelectorAll('#mode-group .btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#mode-group .btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        drawModeName = btn.dataset.mode;
+        render();
+      });
+    });
+
+    document.querySelectorAll('#count-group .btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#count-group .btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        drawCount = Number(btn.dataset.count);
+        render();
+      });
+    });
+
+    window.goNav = (e, href) => {
+      if (window.parent && window.parent !== window) {
+        e.preventDefault();
+        window.parent.postMessage({ type: 'navigate', href }, '*');
+        return false;
+      }
+      return true;
+    };
+
+    render();
+  </script>
+</body>
+</html>

@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>入门 1：画 1 个点 & 认识 NDC 坐标系</title>
+  <link rel="stylesheet" href="./lesson.css" />
+</head>
+<body>
+  <div class="wrap">
+    <div class="top-bar">
+      <div>
+        <span class="badge">本课只学 1 个概念：gl_Position 与 -1.0 ~ +1.0 坐标系</span>
+        <h2>入门 1：不用任何数组和 Buffer，先画出 1 个点！</h2>
+        <p class="subtitle">最简 WebGL 程序只需要两句核心代码：<code>vs</code> 说“点在哪”，<code>fs</code> 说“点什么色”。</p>
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- 左侧：真 WebGL2 画布 + 交互 -->
+      <div class="card">
+        <div class="card-hd">
+          <span>实时 WebGL2 画布（点击画布或拖滑块移动点）</span>
+          <span class="sub">460 × 340 px</span>
+        </div>
+        <div class="card-bd">
+          <div class="stage-box">
+            <canvas id="gl" width="460" height="340" style="cursor: crosshair;"></canvas>
+            <canvas id="axis" class="overlay" width="460" height="340"></canvas>
+          </div>
+          <div class="readout" id="coord-readout">
+            <span>像素坐标: <b>(230, 170)</b></span>
+            <span>WebGL 坐标 (NDC): <b>(0.00, 0.00)</b></span>
+          </div>
+          <div class="controls">
+            <div class="ctrl-row">
+              <label>横坐标 X（左 -1.0 ~ 右 +1.0）</label>
+              <input id="sl-x" type="range" min="-0.95" max="0.95" step="0.05" value="0" />
+              <span class="val-pill" id="val-x">0.00</span>
+            </div>
+            <div class="ctrl-row">
+              <label>纵坐标 Y（下 -1.0 ~ 上 +1.0）</label>
+              <input id="sl-y" type="range" min="-0.95" max="0.95" step="0.05" value="0" />
+              <span class="val-pill" id="val-y">0.00</span>
+            </div>
+            <div class="ctrl-row">
+              <label>点的大小 gl_PointSize（像素）</label>
+              <input id="sl-s" type="range" min="6" max="60" step="2" value="24" />
+              <span class="val-pill" id="val-s">24.0</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右侧：实时联动代码 + 大白话解释 -->
+      <div class="card">
+        <div class="card-hd">
+          <span>本课完整核心代码（绿条 = 本课重点）</span>
+          <span class="sub">数值随左侧实时更新</span>
+        </div>
+        <pre class="code" id="live-code"></pre>
+        <div class="explain">
+          <p><b>① 为什么不是像素 (230, 170)，而是 (0.0, 0.0)？</b><br />
+          WebGL 把任何尺寸的画布都统一压成 <b>-1.0 到 +1.0</b>（叫 NDC 坐标系）：正中心永远是 <code>(0, 0)</code>，右边是 <code>+1</code>，<b>上面是 <code>+1</code></b>（注意和 Canvas 2D 的 Y 轴向下相反！）。</p>
+          <p><b>② 颜色也是 0.0 ~ 1.0：</b><br />
+          <code>vec4(1.0, 0.39, 0.18, 1.0)</code> 就是橙色，相当于 CSS 的 <code>rgba(255, 100, 45, 1)</code> 除以 255。</p>
+          <p><b>③ 最后的 <code>gl.drawArrays(gl.POINTS, 0, 1)</code>：</b><br />
+          告诉显卡：“按<b>画点模式</b>，把 <code>vs</code> 跑 <b>1 次</b>！”</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="try-box">
+      <h4>🧪 30 秒小实验（感受一下再进下一课）</h4>
+      <ul>
+        <li>点击画布<b>右上角</b>，观察 NDC 坐标是不是接近 <code>(+1.0, +1.0)</code>；点击<b>左下角</b>是不是接近 <code>(-1.0, -1.0)</code>？</li>
+        <li>把滑块拖来拖去：目前为了改数值，我们每次都得“重新拼字符串并编译 Shader”——这太笨重了！下一课我们就用 <code>uniform</code> 解决这个问题。</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a class="nav-link" href="../00-shader-pipeline.html" onclick="return goNav(event, '../00-shader-pipeline.html')">← 先导课：流水线图解</a>
+      <a class="nav-link next" href="./02-uniform-and-motion.html" onclick="return goNav(event, './02-uniform-and-motion.html')">下一课：用 uniform 让点动起来 →</a>
+    </div>
+  </div>
+
+  <script type="module">
+    import { createProgram } from '../lib/mini-gl.js';
+
+    const glCanvas = document.getElementById('gl');
+    const gl = glCanvas.getContext('webgl2');
+    const axisCanvas = document.getElementById('axis');
+    const actx = axisCanvas.getContext('2d');
+
+    let ptX = 0.0;
+    let ptY = 0.0;
+    let ptSize = 24.0;
+    let currentProgram = null;
+
+    // 绘制辅助坐标系虚线（纯帮助理解，不是 WebGL 画的）
+    function drawAxisOverlay() {
+      const w = axisCanvas.width, h = axisCanvas.height;
+      actx.clearRect(0, 0, w, h);
+      actx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      actx.setLineDash([4, 4]);
+      actx.beginPath();
+      actx.moveTo(0, h / 2); actx.lineTo(w, h / 2);
+      actx.moveTo(w / 2, 0); actx.lineTo(w / 2, h);
+      actx.stroke();
+      actx.setLineDash([]);
+
+      actx.fillStyle = '#64748b';
+      actx.font = '11px ui-monospace, Menlo, monospace';
+      actx.textAlign = 'center';
+      actx.fillText('Y = +1.0 (顶部)', w / 2, 16);
+      actx.fillText('Y = -1.0 (底部)', w / 2, h - 8);
+      actx.textAlign = 'left';
+      actx.fillText('X = -1.0', 8, h / 2 - 6);
+      actx.fillText('(0, 0)', w / 2 + 6, h / 2 - 6);
+      actx.textAlign = 'right';
+      actx.fillText('X = +1.0', w - 8, h / 2 - 6);
+    }
+
+    function render() {
+      const xStr = ptX.toFixed(2);
+      const yStr = ptY.toFixed(2);
+      const sStr = ptSize.toFixed(1);
+
+      // 本课故意把数字直接写死在 Shader 里，完全不需要 Buffer 和 uniform！
+      const vs = `
+        void main() {
+          gl_Position = vec4(${xStr}, ${yStr}, 0.0, 1.0);
+          gl_PointSize = ${sStr};
+        }
+      `;
+      const fs = `
+        precision mediump float;
+        void main() {
+          gl_FragColor = vec4(1.0, 0.39, 0.18, 1.0);
+        }
+      `;
+
+      if (currentProgram) gl.deleteProgram(currentProgram);
+      currentProgram = createProgram(gl, vs, fs);
+      gl.useProgram(currentProgram);
+
+      gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+      gl.clearColor(0.055, 0.067, 0.102, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.drawArrays(gl.POINTS, 0, 1);
+
+      // 更新右侧实时代码展示
+      document.getElementById('live-code').innerHTML = [
+        `<span class="cl"><span class="k-cmt">// 1. 顶点着色器：决定这个点画在哪、画多大</span></span>`,
+        `<span class="cl">const vs = \`</span>`,
+        `<span class="cl">  void main() {</span>`,
+        `<span class="cl new">    <span class="k-out">gl_Position</span> = vec4(<span class="k-num">${xStr}</span>, <span class="k-num">${yStr}</span>, 0.0, 1.0);</span>`,
+        `<span class="cl new">    <span class="k-out">gl_PointSize</span> = <span class="k-num">${sStr}</span>; <span class="k-cmt">// 仅 gl.POINTS 模式生效</span></span>`,
+        `<span class="cl">  }</span>`,
+        `<span class="cl">\`;</span>`,
+        `<span class="cl"></span>`,
+        `<span class="cl"><span class="k-cmt">// 2. 片元着色器：决定这个点涂什么色 (RGBA 范围 0~1)</span></span>`,
+        `<span class="cl">const fs = \`</span>`,
+        `<span class="cl">  precision mediump float;</span>`,
+        `<span class="cl">  void main() {</span>`,
+        `<span class="cl new">    <span class="k-out">gl_FragColor</span> = vec4(1.0, 0.39, 0.18, 1.0);</span>`,
+        `<span class="cl">  }</span>`,
+        `<span class="cl">\`;</span>`,
+        `<span class="cl"></span>`,
+        `<span class="cl"><span class="k-cmt">// 3. 编译并让显卡画 1 个点</span></span>`,
+        `<span class="cl">const program = createProgram(gl, vs, fs);</span>`,
+        `<span class="cl">gl.useProgram(program);</span>`,
+        `<span class="cl new">gl.drawArrays(<span class="k-kw">gl.POINTS</span>, 0, <span class="k-num">1</span>);</span>`,
+      ].join('');
+
+      // 更新读数
+      const px = Math.round(((ptX + 1) / 2) * glCanvas.width);
+      const py = Math.round(((1 - ptY) / 2) * glCanvas.height);
+      document.getElementById('val-x').textContent = xStr;
+      document.getElementById('val-y').textContent = yStr;
+      document.getElementById('val-s').textContent = sStr;
+      document.getElementById('coord-readout').innerHTML =
+        `<span>像素坐标: <b>(${px}px, ${py}px)</b></span>` +
+        `<span>WebGL 坐标 (NDC): <b>(${xStr}, ${yStr})</b></span>`;
+    }
+
+    document.getElementById('sl-x').addEventListener('input', e => { ptX = parseFloat(e.target.value); render(); });
+    document.getElementById('sl-y').addEventListener('input', e => { ptY = parseFloat(e.target.value); render(); });
+    document.getElementById('sl-s').addEventListener('input', e => { ptSize = parseFloat(e.target.value); render(); });
+
+    // 点击画布直接转换 像素 -> NDC 坐标
+    glCanvas.addEventListener('pointerdown', (e) => {
+      const rect = glCanvas.getBoundingClientRect();
+      const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      const ny = 1 - ((e.clientY - rect.top) / rect.height) * 2;
+      ptX = Math.max(-0.95, Math.min(0.95, nx));
+      ptY = Math.max(-0.95, Math.min(0.95, ny));
+      document.getElementById('sl-x').value = ptX.toFixed(2);
+      document.getElementById('sl-y').value = ptY.toFixed(2);
+      render();
+    });
+
+    window.goNav = (e, href) => {
+      if (window.parent && window.parent !== window) {
+        e.preventDefault();
+        window.parent.postMessage({ type: 'navigate', href }, '*');
+        return false;
+      }
+      return true;
+    };
+
+    drawAxisOverlay();
+    render();
+  </script>
+</body>
+</html>

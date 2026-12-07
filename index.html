@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <title>WebGL2 从入门到手写 Predy 渲染引擎 —— 7 课实战大本营</title>
+  <title>WebGL2 从 0 入门到手写 Predy 渲染引擎 —— 实战大本营</title>
   <style>
     body { margin: 0; background: #0f1117; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; display: flex; height: 100vh; overflow: hidden; }
     .sidebar { width: 320px; background: #161923; border-right: 1px solid #262b3d; display: flex; flex-direction: column; }
@@ -25,7 +25,11 @@
       <p>点击下方课程切换实时 Demo；在 VS Code 中打开对应 HTML 文件即可边改边练！</p>
     </div>
     <div class="nav" id="nav-list">
-      <a href="./01-triangle-and-rect.html" target="preview-frame" class="active">
+      <a href="./00-shader-pipeline.html" target="preview-frame" class="active">
+        <div class="title">🧭 第 0 课：3 分钟看懂 vs / fs 流水线</div>
+        <div class="desc">00-shader-pipeline.html · JS 回调对照 + 单步执行图解</div>
+      </a>
+      <a href="./01-triangle-and-rect.html" target="preview-frame">
         <div class="title">第 1 课：双三角形拼矩形与颜色插值</div>
         <div class="desc">01-triangle-and-rect.html · NDC 坐标系与 varying</div>
       </a>
@@ -56,7 +60,7 @@
     </div>
   </div>
   <div class="main">
-    <iframe name="preview-frame" src="./01-triangle-and-rect.html"></iframe>
+    <iframe name="preview-frame" src="./00-shader-pipeline.html"></iframe>
   </div>
   <script>
     const links = document.querySelectorAll('#nav-list a');

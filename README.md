@@ -13,6 +13,7 @@
 | 课程 | 本地练习文件 | 你将亲手实现的 Demo | 对应 `predy-js/player` 的真实源码模块 |
 | :--- | :--- | :--- | :--- |
 | **前置基建** | [`lib/mini-gl.js`](./lib/mini-gl.js) | 封装 40 行 WebGL2 八股文工具库（以后永远复用它） | `GLRenderer` / `Shader` / `Geometry` 底层封装 |
+| **第 0 课** | [`00-shader-pipeline.html`](./00-shader-pipeline.html) | **交互式管线图解**：用 JS 回调思维看懂 `vs` / `fs`、`void main()` 与三类变量 | 着色器渲染管线心智模型（必读先导） |
 | **第 1 课** | [`01-triangle-and-rect.html`](./01-triangle-and-rect.html) | NDC 坐标系、varying 彩色渐变三角形、2 个三角形拼矩形 | 基础 Mesh 面片渲染与 `startColor` |
 | **第 2 课** | [`02-canvas2d-texture.html`](./02-canvas2d-texture.html) | 用离屏 Canvas 2D 画胶囊与文字，转为 WebGL2 纹理并加波浪滤镜 | `type: "9"` (TextItem) & `type: "svg"` 矢量贴图渲染 |
 | **第 3 课** | [`03-transform-and-camera.html`](./03-transform-and-camera.html) | 锚点 (`anchor`)、平移/旋转/缩放矩阵与 3D 透视相机 (`fov: 35`) | `transform` (`position/size/rotation`) & `camera` |
@@ -88,6 +89,87 @@ export function createTextureFromSource(gl, source, premultiplyAlpha = true) {
   return tex;
 }
 ```
+
+---
+
+## 第 0 课：3 分钟建立 WebGL 心智模型 —— 用 JS 回调看懂 `vs` / `fs` 管线
+
+> 💡 **先别急着硬啃 Shader 语法！** 配套提供了可交互单步演示页 [`00-shader-pipeline.html`](./00-shader-pipeline.html)（打开 [`index.html`](./index.html) 第一课即可看到），边点“下一步”边看下面这份对照说明，3 分钟就能彻底打通任督二脉。
+
+初次看 WebGL 觉得像天书，往往不是因为数学难，而是因为它把代码拆成了**两套世界**：JS 跑在 CPU 上，而 `vs` 和 `fs` 两段字符串是发给 **GPU（显卡）** 跑的。在 JS 里看不到谁显式调用了它们，看起来就像黑魔法。
+
+其实只要把 `vs` 和 `fs` 理解成 **JS 里的两个回调函数**，整条管线瞬间就清晰了。
+
+### 1. 一句话翻译：把 `gl.drawArrays` 还原成你熟悉的 JS
+
+第 1 课末尾的 `gl.drawArrays(gl.TRIANGLES, 0, 6)`，本质上就是让显卡执行下面这段“伪 JS”：
+
+```javascript
+// 第 1 步：显卡先把 6 个顶点各跑一遍 vs（决定点在哪 + 传颜色）
+const vertices = [];
+for (let i = 0; i < 6; i++) {
+  const a_pos   = positions.slice(i * 2, i * 2 + 2); // setAttribute(..., 2) 决定每次切 2 个数
+  const a_color = colors.slice(i * 3, i * 3 + 3);    // setAttribute(..., 3) 决定每次切 3 个数
+
+  // 👇 这里就是在执行 vs 里的 void main()
+  const gl_Position = [a_pos[0], a_pos[1], 0.0, 1.0];
+  const v_color     = a_color;
+
+  vertices.push({ gl_Position, v_color });
+}
+
+// 第 2 步：显卡内置魔法（光栅化）：每 3 个顶点连成 1 个三角形，找出里面所有像素点
+//         并按距离把 3 个顶点的 v_color 自动混合成平滑渐变色
+const pixels = gpuMakeTrianglesAndBlend(vertices); // 可能有几万个像素
+
+// 第 3 步：显卡对三角形里的每一个像素，各跑一遍 fs（决定最终涂什么颜色）
+for (const pixel of pixels) {
+  const v_color = pixel.blendedColor; // 显卡刚算出来的渐变混合色
+
+  // 👇 这里就是在执行 fs 里的 void main()
+  const gl_FragColor = [v_color[0], v_color[1], v_color[2], 1.0];
+  screen.drawPixel(pixel.x, pixel.y, gl_FragColor);
+}
+```
+
+### 2. `vs` 和 `fs` 是怎么运转起来的？
+
+1. **编译安装（尚未执行）**：`createProgram(gl, vs, fs)` + `gl.useProgram(program)` 只是把两段字符串编译后装进显卡，告诉显卡“待会儿用这套流水线”。
+2. **按下总开关**：真正触发执行的是 `gl.drawArrays(gl.TRIANGLES, 0, 6)`：
+   - `6`：告诉显卡把 `vs` 跑 **6 遍**（从第 `0` 个顶点开始）。
+   - `gl.TRIANGLES`：告诉显卡每凑齐 **3 个顶点** 就连成 1 个三角形，然后把三角形内部的每个像素交给 `fs` 上色。
+
+### 3. `void main()` 里面到底在做什么？
+
+Shader 语言（GLSL）借鉴了 C 语言，规定入口函数名必须叫 `void main()`。它**不写 `return`**，而是通过**给显卡规定的内置输出变量赋值**来交作业：
+
+- **`vs` 的 `void main()`（管“点在哪”）**：必须给 `gl_Position` 赋值。显卡要 4 个数 `(x, y, z, w)`，二维点补上 `z = 0.0`（平面）和 `w = 1.0`（先当固定写法，第 3 课做 3D 透视才会用到）。同时可以把颜色、UV 放进 `varying` 传给下一棒。
+- **`fs` 的 `void main()`（管“像素什么色”）**：必须给 `gl_FragColor` 赋值，格式为 4 个数 `vec4(r, g, b, alpha)`，每个分量范围是 `0.0 ~ 1.0`（注意不是 `0 ~ 255`）。
+
+### 4. 数据怎么流进流出？一条管线 + 一张速查表
+
+```text
+JS 数组 (positions / colors)
+   │  setAttribute(..., 'a_pos', ..., 2)   👈 决定每次切几个数
+   ▼
+[ attribute ]  ──▶  vs 的 void main()（每个顶点跑 1 次）
+                         │  v_color = a_color
+                         ▼
+                    [ varying ]  ──▶  显卡自动按像素混合渐变（光栅化）
+                                           │
+                                           ▼
+                                      fs 的 void main()（每个像素跑 1 次）──▶ 涂到画布上
+
+JS 全局值 (u_time / u_mvp / 贴图) ──▶ [ uniform ] ──▶ vs 和 fs 都能直接读
+```
+
+后面所有课程都离不开这 **3 种变量修饰符**，记住它们就能看懂 90% 的 Shader 声明：
+
+| 关键字 | 数据流向 | 谁不一样？ | 典型用途 |
+| :--- | :--- | :--- | :--- |
+| **`attribute`** | JS → `vs` | **每个顶点不一样**（显卡按 `size` 自动切片） | 顶点坐标 `a_pos`、顶点色 `a_color`、贴图坐标 `a_uv` |
+| **`varying`** | `vs` → 显卡插值 → `fs` | **每个像素不一样**（显卡在顶点之间自动平滑渐变） | 渐变色 `v_color`、每个像素的贴图采样点 `v_uv` |
+| **`uniform`** | JS → `vs` / `fs` | **本次绘制中所有顶点和像素完全共享同一个值** | 动画时间 `u_time`（第 2 课）、相机矩阵 `u_mvp`（第 3 课）、贴图 `u_tex` |
 
 ---
 
@@ -183,9 +265,11 @@ export function createTextureFromSource(gl, source, premultiplyAlpha = true) {
 </html>
 ```
 
-#### 课后自测小作业（改 2 行代码验证你真的懂了）：
-1. 如果把最后一行 `gl.drawArrays(gl.TRIANGLES, 0, 6)` 改成 `gl.drawArrays(gl.LINE_LOOP, 0, 6)`，画面会变成什么？（答案：变成线框模式，你能清晰看到矩形是由哪两个三角形拼出来的！）
-2. 试着在 `vs` 里加一个 `uniform float u_scale;`，把 `gl_Position = vec4(a_pos * u_scale, 0.0, 1.0);`，然后在 JS 里用 `gl.uniform1f(gl.getUniformLocation(program, 'u_scale'), 0.5)` 把矩形缩小一半。
+#### 课后自测小作业（先做 10 秒体感实验，验证你真的懂了）：
+1. **感受 `vs` 管位置**：把 `vs` 里的 `gl_Position = vec4(a_pos, 0.0, 1.0);` 改成 `vec4(a_pos * 0.5, 0.0, 1.0);`，刷新看看矩形是不是瞬间缩小了一半？
+2. **感受 `fs` 管颜色**：把 `fs` 里的 `gl_FragColor = vec4(v_color, 1.0);` 改成 `vec4(1.0, 0.0, 0.0, 1.0);`，刷新看看渐变是不是瞬间变成了纯红色？
+3. **看穿两个三角形**：把最后一行 `gl.drawArrays(gl.TRIANGLES, 0, 6)` 里的 `6` 改成 `3`（只画 1 个三角形），或者把 `gl.TRIANGLES` 改成 `gl.LINE_LOOP`（线框模式，清晰看到矩形是由哪两个三角形拼出来的）。
+4. **进阶挑战 (`uniform`)**：试着在 `vs` 里加一个 `uniform float u_scale;`，把 `gl_Position = vec4(a_pos * u_scale, 0.0, 1.0);`，然后在 JS 里用 `gl.uniform1f(gl.getUniformLocation(program, 'u_scale'), 0.5)` 从 JS 动态控制缩放。
 
 ---
 

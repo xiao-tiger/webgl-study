@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>入门 5：在 vs 里做 2D 平移、缩放与旋转</title>
+  <link rel="stylesheet" href="./lesson.css" />
+  <style>
+    .stage-square {
+      position: relative;
+      width: 340px;
+      height: 340px;
+      margin: 0 auto;
+    }
+    .stage-square canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      border-radius: 8px;
+      border: 1px solid #2d3748;
+      background: #0e111a;
+    }
+    .stage-square canvas.overlay {
+      position: absolute;
+      inset: 0;
+      background: transparent;
+      border-color: transparent;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top-bar">
+      <div>
+        <span class="badge">本课只学 1 个概念：用 uniform 在 vs 里算平移、缩放、旋转</span>
+        <h2>入门 5：顶点数组永远不动，只靠 <code>vs</code> 让图形飞起来！</h2>
+        <p class="subtitle">同时解锁一个小常识：WebGL 没有 <code>fillRect</code>，任何矩形都是 <b>2 个三角形（6 个顶点）</b> 拼出来的。</p>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="card-hd">
+          <span>实时 WebGL2 画布（正方形视野，无拉伸）</span>
+          <span class="sub">340 × 340 px</span>
+        </div>
+        <div class="card-bd">
+          <div class="stage-square">
+            <canvas id="gl" width="340" height="340"></canvas>
+            <canvas id="overlay" class="overlay" width="340" height="340"></canvas>
+          </div>
+
+          <div class="controls">
+            <div class="ctrl-row">
+              <label>① 缩放 <code>u_scale</code></label>
+              <input id="sl-scale" type="range" min="0.3" max="1.6" step="0.05" value="1.0" />
+              <span class="val-pill" id="val-scale">1.00</span>
+            </div>
+            <div class="ctrl-row">
+              <label>② 旋转 <code>u_angle</code>（度）</label>
+              <input id="sl-angle" type="range" min="-180" max="180" step="1" value="0" />
+              <span class="val-pill" id="val-angle">0°</span>
+            </div>
+            <div class="ctrl-row">
+              <label>③ 平移 X <code>u_offset.x</code></label>
+              <input id="sl-tx" type="range" min="-0.7" max="0.7" step="0.02" value="0" />
+              <span class="val-pill" id="val-tx">0.00</span>
+            </div>
+            <div class="ctrl-row">
+              <label>④ 平移 Y <code>u_offset.y</code></label>
+              <input id="sl-ty" type="range" min="-0.7" max="0.7" step="0.02" value="0" />
+              <span class="val-pill" id="val-ty">0.00</span>
+            </div>
+            <div class="ctrl-row">
+              <div class="btn-group">
+                <button class="btn" id="btn-spin">▶ 自动旋转</button>
+                <button class="btn" id="btn-reset">↺ 复位</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <span>本课核心代码（绿条 = 3 行小学/初中算式）</span>
+          <span class="sub">零矩阵，全用加减乘除看懂</span>
+        </div>
+        <pre class="code" id="live-code"></pre>
+        <div class="explain">
+          <p><b>① 为什么要把移动/旋转写在 <code>vs</code> 里，而不是在 JS 里改 <code>positions</code>？</b><br />
+          以后一个 3D 模型可能有 10 万个顶点。在 JS 里循环改数组再重传显存会卡爆；而在 <code>vs</code> 里，显卡 10 万个核心<b>并行算完</b>只要 0.1 毫秒，JS 只需要传 3 个极小的 <code>uniform</code> 数字！</p>
+          <p><b>② 顺序口诀：先缩放 → 再旋转 → 最后平移：</b><br />
+          因为缩放和旋转都是绕原点 <code>(0, 0)</code> 进行的。如果先平移走了再旋转，方块就会像行星一样绕着画布中心公转，而不是原地自转！</p>
+          <p><b>③ 顺便揭秘“矩阵 (Matrix)”是什么：</b><br />
+          后面进阶教程里的 4×4 矩阵，其实就是把今天这 3 步（缩放、旋转、平移）<b>打包成 1 个公式</b>，让你不用在 Shader 里手写三行 <code>cos/sin</code>——本质和今天一模一样，完全不用怕！</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="try-box">
+      <h4>🧪 30 秒小实验</h4>
+      <ul>
+        <li>先把 <b>平移 X</b> 拉到 <code>0.4</code>，再拖动 <b>旋转角度</b>：你会发现方块是在 <code>(0.4, 0)</code> <b>原地自转</b>（这就是“先旋转、后平移”的效果）。</li>
+        <li>观察矩形的颜色：顶部橙色、底部蓝绿色，方便你看清旋转方向；这个矩形其实是由 <b>2 个拼在一起的三角形（共 6 个顶点）</b> 画出来的。</li>
+      </ul>
+    </div>
+
+    <div class="footer-nav">
+      <a class="nav-link" href="./04-varying-gradient.html" onclick="return goNav(event, './04-varying-gradient.html')">← 上一课：varying 颜色插值</a>
+      <a class="nav-link next" href="./06-texture-and-uv.html" onclick="return goNav(event, './06-texture-and-uv.html')">下一课：给矩形贴图 &amp; 搞懂 UV →</a>
+    </div>
+  </div>
+
+  <script type="module">
+    import { createProgram, setAttribute } from '../lib/mini-gl.js';
+
+    const glCanvas = document.getElementById('gl');
+    const gl = glCanvas.getContext('webgl2');
+    const ovCanvas = document.getElementById('overlay');
+    const octx = ovCanvas.getContext('2d');
+
+    const vs = `
+      attribute vec2 a_pos;
+      attribute vec3 a_color;
+      varying vec3 v_color;
+
+      uniform float u_scale;  // 缩放倍数
+      uniform float u_angle;  // 旋转弧度
+      uniform vec2  u_offset; // 平移 (dx, dy)
+
+      void main() {
+        // 第 1 步：缩放
+        vec2 p = a_pos * u_scale;
+
+        // 第 2 步：绕原点旋转（高中 2D 旋转公式）
+        float c = cos(u_angle);
+        float s = sin(u_angle);
+        p = vec2(p.x * c - p.y * s, p.x * s + p.y * c);
+
+        // 第 3 步：平移到目标位置
+        p = p + u_offset;
+
+        gl_Position = vec4(p, 0.0, 1.0);
+        v_color = a_color;
+      }
+    `;
+
+    const fs = `
+      precision mediump float;
+      varying vec3 v_color;
+      void main() {
+        gl_FragColor = vec4(v_color, 1.0);
+      }
+    `;
+
+    const program = createProgram(gl, vs, fs);
+    gl.useProgram(program);
+
+    // 2 个三角形（6 个顶点）拼成中心在 (0, 0) 的正方形，只上传 1 次，永不修改！
+    const positions = [
+      -0.35,  0.35,   -0.35, -0.35,    0.35,  0.35, // 第 1 个三角形
+      -0.35, -0.35,    0.35, -0.35,    0.35,  0.35, // 第 2 个三角形
+    ];
+    const colors = [
+      1.00, 0.39, 0.18,   0.20, 0.83, 0.60,   1.00, 0.65, 0.20,
+      0.20, 0.83, 0.60,   0.22, 0.74, 0.97,   1.00, 0.65, 0.20,
+    ];
+    setAttribute(gl, program, 'a_pos', positions, 2);
+    setAttribute(gl, program, 'a_color', colors, 3);
+
+    const uScaleLoc  = gl.getUniformLocation(program, 'u_scale');
+    const uAngleLoc  = gl.getUniformLocation(program, 'u_angle');
+    const uOffsetLoc = gl.getUniformLocation(program, 'u_offset');
+
+    let scale = 1.0, angleDeg = 0, tx = 0, ty = 0;
+    let spinning = false;
+    let rafId = null;
+
+    function drawAxis() {
+      const w = ovCanvas.width, h = ovCanvas.height;
+      octx.clearRect(0, 0, w, h);
+      octx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+      octx.setLineDash([4, 4]);
+      octx.beginPath();
+      octx.moveTo(0, h / 2); octx.lineTo(w, h / 2);
+      octx.moveTo(w / 2, 0); octx.lineTo(w / 2, h);
+      octx.stroke();
+      octx.setLineDash([]);
+    }
+
+    function render() {
+      const rad = (angleDeg * Math.PI) / 180;
+
+      gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+      gl.clearColor(0.055, 0.067, 0.102, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+
+      gl.uniform1f(uScaleLoc, scale);
+      gl.uniform1f(uAngleLoc, rad);
+      gl.uniform2f(uOffsetLoc, tx, ty);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+      document.getElementById('val-scale').textContent = scale.toFixed(2);
+      document.getElementById('val-angle').textContent = `${Math.round(angleDeg)}°`;
+      document.getElementById('val-tx').textContent = tx.toFixed(2);
+      document.getElementById('val-ty').textContent = ty.toFixed(2);
+
+      document.getElementById('live-code').innerHTML = [
+        `<span class="cl">const vs = \`</span>`,
+        `<span class="cl">  attribute vec2 a_pos;</span>`,
+        `<span class="cl new">  <span class="k-u">uniform</span> float u_scale;  <span class="k-cmt">// 当前 = ${scale.toFixed(2)}</span></span>`,
+        `<span class="cl new">  <span class="k-u">uniform</span> float u_angle;  <span class="k-cmt">// 当前 = ${rad.toFixed(2)} rad (${Math.round(angleDeg)}°)</span></span>`,
+        `<span class="cl new">  <span class="k-u">uniform</span> vec2  u_offset; <span class="k-cmt">// 当前 = (${tx.toFixed(2)}, ${ty.toFixed(2)})</span></span>`,
+        `<span class="cl">  void main() {</span>`,
+        `<span class="cl new">    <span class="k-cmt">// ① 缩放</span></span>`,
+        `<span class="cl new">    vec2 p = a_pos * <span class="k-u">u_scale</span>;</span>`,
+        `<span class="cl new">    <span class="k-cmt">// ② 绕原点旋转</span></span>`,
+        `<span class="cl new">    float c = cos(<span class="k-u">u_angle</span>), s = sin(<span class="k-u">u_angle</span>);</span>`,
+        `<span class="cl new">    p = vec2(p.x * c - p.y * s, p.x * s + p.y * c);</span>`,
+        `<span class="cl new">    <span class="k-cmt">// ③ 平移</span></span>`,
+        `<span class="cl new">    p = p + <span class="k-u">u_offset</span>;</span>`,
+        `<span class="cl">    <span class="k-out">gl_Position</span> = vec4(p, 0.0, 1.0);</span>`,
+        `<span class="cl">  }</span>`,
+        `<span class="cl">\`;</span>`,
+        `<span class="cl"></span>`,
+        `<span class="cl"><span class="k-cmt">// JS 每帧只传这 3 个小数字，positions 数组从不修改！</span></span>`,
+        `<span class="cl">gl.uniform1f(uScaleLoc, <span class="k-num">${scale.toFixed(2)}</span>);</span>`,
+        `<span class="cl">gl.uniform1f(uAngleLoc, <span class="k-num">${rad.toFixed(2)}</span>);</span>`,
+        `<span class="cl">gl.uniform2f(uOffsetLoc, <span class="k-num">${tx.toFixed(2)}</span>, <span class="k-num">${ty.toFixed(2)}</span>);</span>`,
+        `<span class="cl">gl.drawArrays(gl.TRIANGLES, 0, <span class="k-num">6</span>); <span class="k-cmt">// 2个三角形=6个点</span></span>`,
+      ].join('');
+    }
+
+    document.getElementById('sl-scale').addEventListener('input', e => { scale = parseFloat(e.target.value); render(); });
+    document.getElementById('sl-angle').addEventListener('input', e => { angleDeg = parseFloat(e.target.value); render(); });
+    document.getElementById('sl-tx').addEventListener('input', e => { tx = parseFloat(e.target.value); render(); });
+    document.getElementById('sl-ty').addEventListener('input', e => { ty = parseFloat(e.target.value); render(); });
+
+    function spinLoop() {
+      if (!spinning) return;
+      angleDeg = ((angleDeg + 1.5 + 180) % 360) - 180;
+      document.getElementById('sl-angle').value = Math.round(angleDeg);
+      render();
+      rafId = requestAnimationFrame(spinLoop);
+    }
+
+    document.getElementById('btn-spin').addEventListener('click', (e) => {
+      spinning = !spinning;
+      e.target.classList.toggle('active', spinning);
+      e.target.textContent = spinning ? '⏸ 暂停旋转' : '▶ 自动旋转';
+      if (spinning) spinLoop();
+      else if (rafId) cancelAnimationFrame(rafId);
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      scale = 1.0; angleDeg = 0; tx = 0; ty = 0;
+      document.getElementById('sl-scale').value = 1.0;
+      document.getElementById('sl-angle').value = 0;
+      document.getElementById('sl-tx').value = 0;
+      document.getElementById('sl-ty').value = 0;
+      render();
+    });
+
+    window.goNav = (e, href) => {
+      if (window.parent && window.parent !== window) {
+        e.preventDefault();
+        window.parent.postMessage({ type: 'navigate', href }, '*');
+        return false;
+      }
+      return true;
+    };
+
+    drawAxis();
+    render();
+  </script>
+</body>
+</html>

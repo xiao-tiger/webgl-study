@@ -14,7 +14,10 @@
   <h3>第 1 课：手写 2 个三角形拼出渐变矩形 (对应 Predy 基础 Mesh 面片)</h3>
   <canvas id="gl-canvas" width="640" height="400"></canvas>
   <div class="tip">
-    💡 <b>练习建议</b>：打开源码，尝试把最底部的 <code>gl.drawArrays(gl.TRIANGLES, 0, 6)</code> 里的 <code>6</code> 改成 <code>3</code>，或者把 <code>gl.TRIANGLES</code> 改成 <code>gl.LINE_LOOP</code>，刷新看看会发生什么！
+    💡 <b>10 秒体感练习</b>：<br />
+    1. <b>感受 vs 管位置</b>：把 <code>vs</code> 里的 <code>a_pos</code> 改成 <code>a_pos * 0.5</code>（缩小一半）；<br />
+    2. <b>感受 fs 管颜色</b>：把 <code>fs</code> 里的 <code>vec4(v_color, 1.0)</code> 改成 <code>vec4(1.0, 0.0, 0.0, 1.0)</code>（变纯红）；<br />
+    3. <b>看穿双三角形</b>：把底部 <code>gl.drawArrays(gl.TRIANGLES, 0, 6)</code> 里的 <code>6</code> 改成 <code>3</code>，或把 <code>gl.TRIANGLES</code> 改成 <code>gl.LINE_LOOP</code>！
   </div>
 
   <script type="module">
@@ -30,7 +33,7 @@
       varying vec3 v_color;   // 传给片元着色器做平滑插值
 
       void main() {
-        gl_Position = vec4(a_pos, 0.0, 1.0);
+        gl_Position = vec4(a_pos * 0.5, 0.0, 1.0);
         v_color = a_color;
       }
     `;

@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>第 0 课：3 分钟看懂 WebGL 着色器流水线 (vs / fs / void main)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #11131a;
+      color: #e2e8f0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      padding: 20px 24px 36px;
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 12px;
+      border-bottom: 1px solid #262b3d;
+      padding-bottom: 12px;
+    }
+    .header h2 {
+      margin: 0;
+      font-size: 20px;
+      color: #fff;
+    }
+    .header h2 span { color: #ff642d; }
+    .header p {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: #94a3b8;
+    }
+
+    /* Stepper Bar */
+    .stepper {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: #161923;
+      border: 1px solid #262b3d;
+      border-radius: 10px;
+      padding: 10px 14px;
+    }
+    .stage-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .pill {
+      border: 1px solid #2d3548;
+      background: #1e2230;
+      color: #94a3b8;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s;
+      font-weight: 500;
+    }
+    .pill:hover { border-color: #475569; color: #e2e8f0; }
+    .pill.active {
+      background: rgba(255, 100, 45, 0.16);
+      border-color: #ff642d;
+      color: #fff;
+    }
+    .pill.done {
+      border-color: #2f4f46;
+      color: #6ee7b7;
+    }
+    .controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    button.btn {
+      background: #252b3b;
+      color: #e2e8f0;
+      border: 1px solid #363f57;
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: all 0.15s;
+    }
+    button.btn:hover:not(:disabled) {
+      background: #2f374c;
+      border-color: #ff642d;
+    }
+    button.btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    button.btn.primary {
+      background: #ff642d;
+      border-color: #ff642d;
+      color: #fff;
+    }
+    button.btn.primary:hover {
+      background: #f0561f;
+    }
+
+    /* Main Grid */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 900px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: #161923;
+      border: 1px solid #262b3d;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      background: #1b1f2c;
+      border-bottom: 1px solid #262b3d;
+      font-size: 13px;
+      font-weight: 600;
+      color: #f1f5f9;
+    }
+    .card-header .tag {
+      font-size: 11px;
+      font-weight: 500;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #262c3f;
+      color: #94a3b8;
+    }
+
+    /* Narration Banner */
+    .narration {
+      background: #181d2b;
+      border-left: 3px solid #ff642d;
+      padding: 10px 14px;
+      border-radius: 0 8px 8px 0;
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+    .narration strong { color: #fff; }
+    .narration code {
+      background: #0f131d;
+      padding: 1px 6px;
+      border-radius: 4px;
+      color: #38bdf8;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+    }
+
+    /* Code Panels */
+    .code-tabs {
+      display: flex;
+      gap: 4px;
+    }
+    .tab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: #94a3b8;
+      padding: 3px 9px;
+      border-radius: 5px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: #262c3f;
+      border-color: #3b4460;
+      color: #fff;
+    }
+    .code-body {
+      padding: 10px 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.65;
+      overflow-x: auto;
+    }
+    .code-line {
+      padding: 1px 14px;
+      white-space: pre;
+      border-left: 3px solid transparent;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .code-line.hl-vs {
+      background: rgba(56, 189, 248, 0.13);
+      border-left-color: #38bdf8;
+    }
+    .code-line.hl-rast {
+      background: rgba(167, 139, 250, 0.14);
+      border-left-color: #a78bfa;
+    }
+    .code-line.hl-fs {
+      background: rgba(255, 100, 45, 0.14);
+      border-left-color: #ff642d;
+    }
+    .code-line.hl-init {
+      background: rgba(52, 211, 153, 0.12);
+      border-left-color: #34d399;
+    }
+    .kw-attr { color: #38bdf8; font-weight: 600; }
+    .kw-vary { color: #c084fc; font-weight: 600; }
+    .kw-unif { color: #fbbf24; font-weight: 600; }
+    .kw-out  { color: #ff7a45; font-weight: 600; }
+    .kw-fn   { color: #34d399; }
+    .kw-cmt  { color: #64748b; }
+
+    /* Buffer Slice Viewer */
+    .buffer-box {
+      padding: 12px 14px;
+      border-top: 1px solid #262b3d;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: #131620;
+    }
+    .buf-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .buf-label {
+      font-size: 11px;
+      color: #94a3b8;
+      display: flex;
+      justify-content: space-between;
+    }
+    .buf-label code {
+      color: #38bdf8;
+      font-family: ui-monospace, Menlo, monospace;
+    }
+    .slices {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 5px;
+    }
+    .slice {
+      background: #1c2030;
+      border: 1px solid #2a3045;
+      border-radius: 6px;
+      padding: 5px 4px;
+      text-align: center;
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 10.5px;
+      color: #94a3b8;
+      transition: all 0.15s;
+    }
+    .slice .idx {
+      display: block;
+      font-size: 9.5px;
+      color: #64748b;
+      margin-bottom: 2px;
+    }
+    .slice.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: #38bdf8;
+      color: #fff;
+      transform: translateY(-1px);
+    }
+    .slice.done {
+      border-color: #2f4f46;
+      color: #cbd5e1;
+    }
+    .swatch {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
+      vertical-align: middle;
+      margin-right: 3px;
+      border: 1px solid rgba(255,255,255,0.25);
+    }
+
+    /* Right Canvas + Inspector */
+    .canvas-wrap {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    canvas#stage {
+      width: 100%;
+      max-width: 480px;
+      aspect-ratio: 480 / 340;
+      border: 1px solid #2d3748;
+      border-radius: 8px;
+      background: #111420;
+      cursor: crosshair;
+      display: block;
+    }
+    .inspector {
+      width: 100%;
+      background: #12151f;
+      border: 1px solid #262b3d;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 11.5px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 12px;
+    }
+    .inspector .item {
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+      color: #94a3b8;
+    }
+    .inspector .val { color: #f8fafc; }
+
+    /* Experiment Box */
+    .playground {
+      padding: 12px 14px;
+      border-top: 1px solid #262b3d;
+      background: #141824;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .playground-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #fbbf24;
+    }
+    .exp-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+    .exp-row input[type="range"] {
+      accent-color: #ff642d;
+      width: 130px;
+      cursor: pointer;
+    }
+    .seg-group {
+      display: flex;
+      gap: 5px;
+    }
+    .seg-btn {
+      background: #1f2433;
+      border: 1px solid #323a52;
+      color: #94a3b8;
+      padding: 4px 9px;
+      border-radius: 5px;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .seg-btn.active {
+      background: rgba(255, 100, 45, 0.18);
+      border-color: #ff642d;
+      color: #fff;
+    }
+
+    /* Bottom Cheat Sheet */
+    .cheatsheet {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 820px) {
+      .cheatsheet { grid-template-columns: 1fr; }
+    }
+    .cheat-card {
+      background: #161923;
+      border: 1px solid #262b3d;
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .cheat-card h4 {
+      margin: 0 0 6px;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .cheat-card .flow {
+      font-size: 11px;
+      color: #94a3b8;
+      font-weight: 500;
+    }
+    .cheat-card p {
+      margin: 0;
+      font-size: 12px;
+      color: #94a3b8;
+      line-height: 1.55;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h2>第 0 课：<span>3 分钟看懂 WebGL 着色器流水线</span></h2>
+        <p>把神秘的 <code>vs</code> / <code>fs</code> / <code>void main()</code> 翻译成你熟悉的 JS 回调，单步看清数据是怎么流动的</p>
+      </div>
+    </div>
+
+    <!-- Step Controls -->
+    <div class="stepper">
+      <div class="stage-pills" id="stage-pills">
+        <button class="pill" data-step="0">0. 编译装入显卡</button>
+        <button class="pill" data-step="1">1. vs 跑顶点 0~5</button>
+        <button class="pill" data-step="7">2. 光栅化渐变插值</button>
+        <button class="pill" data-step="8">3. fs 逐像素涂色</button>
+      </div>
+      <div class="controls">
+        <button class="btn" id="btn-prev">← 上一步</button>
+        <button class="btn primary" id="btn-next">下一步 →</button>
+        <button class="btn" id="btn-play">▶ 自动播放</button>
+      </div>
+    </div>
+
+    <!-- Narration -->
+    <div class="narration" id="narration"></div>
+
+    <!-- Main 2-column area -->
+    <div class="main-grid">
+      <!-- Left: Code Comparison + Buffer Slices -->
+      <div class="card">
+        <div class="card-header">
+          <span id="code-title">GLSL 着色器源码 vs 等价 JS 伪代码</span>
+          <div class="code-tabs">
+            <button class="tab-btn active" data-mode="glsl">看 GLSL 原代码</button>
+            <button class="tab-btn" data-mode="js">翻译成 JS 回调</button>
+          </div>
+        </div>
+        <div class="code-body" id="code-body"></div>
+
+        <!-- Buffer slice visualization -->
+        <div class="buffer-box">
+          <div class="buf-row">
+            <div class="buf-label">
+              <span>JS 顶点数组 <code>positions</code></span>
+              <span><code>setAttribute(..., 'a_pos', ..., 2)</code> → 每 2 个数切 1 份</span>
+            </div>
+            <div class="slices" id="pos-slices"></div>
+          </div>
+          <div class="buf-row">
+            <div class="buf-label">
+              <span>JS 颜色数组 <code>colors</code></span>
+              <span><code>setAttribute(..., 'a_color', ..., 3)</code> → 每 3 个数切 1 份</span>
+            </div>
+            <div class="slices" id="col-slices"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Visual Canvas + Variable Snapshot + 10s Playground -->
+      <div class="card">
+        <div class="card-header">
+          <span>显卡执行现场 (NDC 坐标系 -1.0 ~ +1.0)</span>
+          <span class="tag" id="stage-badge">准备就绪</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="stage" width="480" height="340"></canvas>
+          <div class="inspector" id="inspector"></div>
+        </div>
+
+        <!-- Live 10-second Experiment Controls -->
+        <div class="playground">
+          <div class="playground-title">🧪 10 秒体感实验（实时修改 vs 与 fs，感受各自的分工）</div>
+          <div class="exp-row">
+            <span>① 改 <b>vs 管位置</b>：<code>a_pos * <b id="scale-val">1.0</b></code></span>
+            <input type="range" id="scale-slider" min="0.4" max="1.3" step="0.1" value="1.0" />
+          </div>
+          <div class="exp-row">
+            <span>② 改 <b>fs 管颜色</b>：<code>gl_FragColor</code></span>
+            <div class="seg-group" id="fs-mode-group">
+              <button class="seg-btn active" data-fs="varying">渐变 v_color</button>
+              <button class="seg-btn" data-fs="red">纯红色</button>
+              <button class="seg-btn" data-fs="invert">反色 1.0 - v_color</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom 3-variable Cheat Sheet -->
+    <div class="cheatsheet">
+      <div class="cheat-card">
+        <h4><span class="kw-attr">attribute</span> <span class="flow">JS ──▶ vs</span></h4>
+        <p><b>每个顶点不一样</b>的输入口。调用 <code>setAttribute(..., size)</code> 后，显卡在跑第 0、1、2… 个顶点时会自动按 <code>size</code> 切片喂进来（如 <code>a_pos</code>、<code>a_color</code>）。</p>
+      </div>
+      <div class="cheat-card">
+        <h4><span class="kw-vary">varying</span> <span class="flow">vs ──▶ 光栅化插值 ──▶ fs</span></h4>
+        <p><b>每个像素不一样</b>的接力棒。<code>vs</code> 给角点赋值，显卡把 3 个角连成三角形后，自动算出内部几万个像素的平滑过渡值，再喂给 <code>fs</code> 里的同名变量。</p>
+      </div>
+      <div class="cheat-card">
+        <h4><span class="kw-unif">uniform</span> <span class="flow">JS ──▶ vs &amp; fs</span></h4>
+        <p><b>全局共享常量</b>。本次 <code>drawArrays</code> 中所有顶点和像素拿到的都是同一个值（第 2 课的动画时间 <code>u_time</code>、第 3 课的相机矩阵 <code>u_mvp</code> 都是它）。</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===== 与第 1 课完全一致的 6 个顶点数据 =====
+    const VERTICES = [
+      { id: 0, tri: 1, name: '左上', pos: [-0.6,  0.6], col: [1.00, 0.39, 0.18] },
+      { id: 1, tri: 1, name: '左下', pos: [-0.6, -0.6], col: [0.20, 0.83, 0.60] },
+      { id: 2, tri: 1, name: '右上', pos: [ 0.6,  0.6], col: [0.38, 0.65, 0.98] },
+      { id: 3, tri: 2, name: '左下', pos: [-0.6, -0.6], col: [0.20, 0.83, 0.60] },
+      { id: 4, tri: 2, name: '右下', pos: [ 0.6, -0.6], col: [0.95, 0.75, 0.20] },
+      { id: 5, tri: 2, name: '右上', pos: [ 0.6,  0.6], col: [0.38, 0.65, 0.98] },
+    ];
+
+    // Steps:
+    // 0: 编译安装 (createProgram + useProgram + setAttribute)
+    // 1..6: vs 依次运行顶点 0..5
+    // 7: GPU 光栅化 (连三角形 + 切出像素网格 + 计算 varying 渐变色)
+    // 8: fs 对三角形内所有像素涂色 (支持鼠标悬停检查任意像素)
+    let currentStep = 0;
+    let codeMode = 'glsl'; // 'glsl' | 'js'
+    let scaleFactor = 1.0;
+    let fsMode = 'varying'; // 'varying' | 'red' | 'invert'
+    let playTimer = null;
+    let hoverSample = null;
+    let scanProgress = 0;
+    let scanRaf = null;
+
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width;
+    const H = canvas.height;
+
+    function rgbCss(c) {
+      return `rgb(${Math.round(c[0]*255)}, ${Math.round(c[1]*255)}, ${Math.round(c[2]*255)})`;
+    }
+
+    function applyFsColor(vColor) {
+      if (fsMode === 'red') return [1.0, 0.0, 0.0];
+      if (fsMode === 'invert') return [1.0 - vColor[0], 1.0 - vColor[1], 1.0 - vColor[2]];
+      return vColor;
+    }
+
+    function ndcToCanvas(nx, ny) {
+      // Keep aspect-friendly square NDC viewport centered in 480x340
+      const padX = 70;
+      const padY = 26;
+      const plotW = W - padX * 2;
+      const plotH = H - padY * 2;
+      const cx = padX + ((nx + 1) / 2) * plotW;
+      const cy = padY + ((1 - ny) / 2) * plotH;
+      return [cx, cy];
+    }
+
+    function canvasToNdc(cx, cy) {
+      const padX = 70;
+      const padY = 26;
+      const plotW = W - padX * 2;
+      const plotH = H - padY * 2;
+      const nx = ((cx - padX) / plotW) * 2 - 1;
+      const ny = 1 - ((cy - padY) / plotH) * 2;
+      return [nx, ny];
+    }
+
+    // Barycentric interpolation matching GPU rasterizer
+    function sampleTriangles(nx, ny) {
+      const tris = [
+        [VERTICES[0], VERTICES[1], VERTICES[2]],
+        [VERTICES[3], VERTICES[4], VERTICES[5]],
+      ];
+      for (const [a, b, c] of tris) {
+        const ax = a.pos[0] * scaleFactor, ay = a.pos[1] * scaleFactor;
+        const bx = b.pos[0] * scaleFactor, by = b.pos[1] * scaleFactor;
+        const cx = c.pos[0] * scaleFactor, cy = c.pos[1] * scaleFactor;
+        const det = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+        if (Math.abs(det) < 1e-6) continue;
+        const w0 = ((by - cy) * (nx - cx) + (cx - bx) * (ny - cy)) / det;
+        const w1 = ((cy - ay) * (nx - cx) + (ax - cx) * (ny - cy)) / det;
+        const w2 = 1 - w0 - w1;
+        if (w0 >= -1e-4 && w1 >= -1e-4 && w2 >= -1e-4) {
+          const vCol = [
+            Math.max(0, Math.min(1, w0 * a.col[0] + w1 * b.col[0] + w2 * c.col[0])),
+            Math.max(0, Math.min(1, w0 * a.col[1] + w1 * b.col[1] + w2 * c.col[1])),
+            Math.max(0, Math.min(1, w0 * a.col[2] + w1 * b.col[2] + w2 * c.col[2])),
+          ];
+          return { vCol, fragCol: applyFsColor(vCol) };
+        }
+      }
+      return null;
+    }
+
+    function renderCode() {
+      const scaleExpr = scaleFactor === 1.0 ? 'a_pos' : `a_pos * ${scaleFactor.toFixed(1)}`;
+      const fsExprGlsl =
+        fsMode === 'red' ? 'vec4(1.0, 0.0, 0.0, 1.0)' :
+        fsMode === 'invert' ? 'vec4(1.0 - v_color, 1.0)' :
+        'vec4(v_color, 1.0)';
+      const fsExprJs =
+        fsMode === 'red' ? '[1.0, 0.0, 0.0, 1.0]' :
+        fsMode === 'invert' ? '[1-v_color[0], 1-v_color[1], 1-v_color[2], 1.0]' :
+        '[v_color[0], v_color[1], v_color[2], 1.0]';
+
+      const hlInit = currentStep === 0 ? 'hl-init' : '';
+      const hlVs = currentStep >= 1 && currentStep <= 6 ? 'hl-vs' : '';
+      const hlRast = currentStep === 7 ? 'hl-rast' : '';
+      const hlFs = currentStep === 8 ? 'hl-fs' : '';
+
+      let lines;
+      if (codeMode === 'glsl') {
+        lines = [
+          { cls: hlVs, html: `<span class="kw-cmt">// 1. 顶点着色器 (vs)：drawArrays 触发后，每个顶点执行 1 次</span>` },
+          { cls: hlVs, html: `<span class="kw-attr">attribute</span> vec2 a_pos;    <span class="kw-cmt">// JS 传进来的顶点坐标 (每2个数切1份)</span>` },
+          { cls: hlVs, html: `<span class="kw-attr">attribute</span> vec3 a_color;  <span class="kw-cmt">// JS 传进来的顶点颜色 (每3个数切1份)</span>` },
+          { cls: hlVs || hlRast, html: `<span class="kw-vary">varying</span>   vec3 v_color;  <span class="kw-cmt">// 接力棒：交给显卡自动算渐变</span>` },
+          { cls: hlVs, html: `<span class="kw-fn">void main</span>() {` },
+          { cls: hlVs, html: `  <span class="kw-out">gl_Position</span> = vec4(${scaleExpr}, 0.0, 1.0); <span class="kw-cmt">// 交作业：点在哪</span>` },
+          { cls: hlVs, html: `  <span class="kw-vary">v_color</span> = a_color;                         <span class="kw-cmt">// 传颜色给下一棒</span>` },
+          { cls: hlVs, html: `}` },
+          { cls: hlRast, html: `<span class="kw-cmt">// ─── [显卡内置光栅化] 每3个点连三角形，按距离混合出每个像素的 v_color ───</span>` },
+          { cls: hlFs, html: `<span class="kw-cmt">// 2. 片元着色器 (fs)：三角形内部的每个像素执行 1 次</span>` },
+          { cls: hlFs || hlRast, html: `<span class="kw-vary">varying</span> vec3 v_color;    <span class="kw-cmt">// 收到显卡插值后的当前像素颜色</span>` },
+          { cls: hlFs, html: `<span class="kw-fn">void main</span>() {` },
+          { cls: hlFs, html: `  <span class="kw-out">gl_FragColor</span> = ${fsExprGlsl}; <span class="kw-cmt">// 交作业：像素最终涂什么色</span>` },
+          { cls: hlFs, html: `}` },
+          { cls: hlInit, html: `<span class="kw-cmt">// 3. JS 侧装入程序并按下总开关：</span>` },
+          { cls: hlInit, html: `const program = createProgram(gl, vs, fs); gl.useProgram(program);` },
+          { cls: hlInit || hlVs, html: `gl.drawArrays(gl.TRIANGLES, 0, 6); <span class="kw-cmt">// ← 从这里开始跑完整流水线！</span>` },
+        ];
+      } else {
+        const activeIdx = currentStep >= 1 && currentStep <= 6 ? currentStep - 1 : 'i';
+        lines = [
+          { cls: hlInit, html: `<span class="kw-cmt">// 0. 准备阶段：编译 vs/fs 装进显卡，把数组送进显存</span>` },
+          { cls: hlInit, html: `gpu.loadShaders(vs, fs); gpu.uploadBuffers(positions, colors);` },
+          { cls: '', html: `` },
+          { cls: hlVs, html: `<span class="kw-cmt">// 1. gl.drawArrays(gl.TRIANGLES, 0, 6) 触发顶点循环：</span>` },
+          { cls: hlVs, html: `const vertices = [];` },
+          { cls: hlVs, html: `<span class="kw-fn">for</span> (let i = 0; i &lt; 6; i++) { <span class="kw-cmt">// 当前 i = ${activeIdx}</span>` },
+          { cls: hlVs, html: `  const <span class="kw-attr">a_pos</span>   = positions.slice(i * 2, i * 2 + 2);` },
+          { cls: hlVs, html: `  const <span class="kw-attr">a_color</span> = colors.slice(i * 3, i * 3 + 3);` },
+          { cls: hlVs, html: `  <span class="kw-cmt">// 👇 执行 vs 的 void main()</span>` },
+          { cls: hlVs, html: `  const <span class="kw-out">gl_Position</span> = [${scaleFactor===1?'a_pos[0], a_pos[1]':`a_pos[0]*${scaleFactor.toFixed(1)}, a_pos[1]*${scaleFactor.toFixed(1)}`}, 0, 1];` },
+          { cls: hlVs, html: `  const <span class="kw-vary">v_color</span>     = a_color;` },
+          { cls: hlVs, html: `  vertices.push({ gl_Position, v_color });` },
+          { cls: hlVs, html: `}` },
+          { cls: hlRast, html: `<span class="kw-cmt">// 2. 显卡内置光栅化：每 3 个点拼成三角形，插值出内部每个像素</span>` },
+          { cls: hlRast, html: `const pixels = gpuRasterizeAndBlend(vertices);` },
+          { cls: hlFs, html: `<span class="kw-cmt">// 3. 对每个像素跑一遍 fs 的 void main()</span>` },
+          { cls: hlFs, html: `<span class="kw-fn">for</span> (const px of pixels) {` },
+          { cls: hlFs, html: `  const <span class="kw-vary">v_color</span> = px.blendedColor;` },
+          { cls: hlFs, html: `  const <span class="kw-out">gl_FragColor</span> = ${fsExprJs};` },
+          { cls: hlFs, html: `  screen.drawPixel(px.x, px.y, gl_FragColor);` },
+          { cls: hlFs, html: `}` },
+        ];
+      }
+
+      document.getElementById('code-body').innerHTML = lines
+        .map(l => `<div class="code-line ${l.cls}">${l.html || '&nbsp;'}</div>`)
+        .join('');
+    }
+
+    function renderSlices() {
+      const activeIdx = currentStep >= 1 && currentStep <= 6 ? currentStep - 1 : -1;
+      const doneLimit = currentStep >= 7 ? 6 : Math.max(0, currentStep - 1);
+
+      document.getElementById('pos-slices').innerHTML = VERTICES.map((v, i) => {
+        const cls = i === activeIdx ? 'active' : (i < doneLimit ? 'done' : '');
+        return `<div class="slice ${cls}">
+          <span class="idx">v${i} (${v.name})</span>
+          ${v.pos[0].toFixed(1)}, ${v.pos[1].toFixed(1)}
+        </div>`;
+      }).join('');
+
+      document.getElementById('col-slices').innerHTML = VERTICES.map((v, i) => {
+        const cls = i === activeIdx ? 'active' : (i < doneLimit ? 'done' : '');
+        return `<div class="slice ${cls}">
+          <span class="idx">v${i} RGB</span>
+          <span class="swatch" style="background:${rgbCss(v.col)}"></span>${v.col[0].toFixed(1)},${v.col[1].toFixed(1)}
+        </div>`;
+      }).join('');
+    }
+
+    function renderNarrationAndBadge() {
+      const box = document.getElementById('narration');
+      const badge = document.getElementById('stage-badge');
+      const pills = document.querySelectorAll('#stage-pills .pill');
+      pills.forEach(p => p.classList.remove('active', 'done'));
+
+      if (currentStep === 0) {
+        pills[0].classList.add('active');
+        badge.textContent = '阶段 0：准备就绪（未绘制）';
+        box.innerHTML = `<strong>第 0 步：把代码和数据送进显卡。</strong><code>createProgram</code> 编译了 <code>vs</code> 和 <code>fs</code>，<code>setAttribute</code> 告诉显卡“<code>positions</code> 每 2 个数切 1 份，<code>colors</code> 每 3 个数切 1 份”。此时画面还是空的，点 <strong>下一步</strong> 触发 <code>gl.drawArrays(gl.TRIANGLES, 0, 6)</code>！`;
+      } else if (currentStep >= 1 && currentStep <= 6) {
+        const i = currentStep - 1;
+        const v = VERTICES[i];
+        pills[0].classList.add('done');
+        pills[1].classList.add('active');
+        badge.textContent = `阶段 1：vs 跑第 ${i + 1}/6 个顶点 (v${i})`;
+        const triTip = i === 2 ? ' <strong>凑齐前 3 个点，第 1 个三角形骨架成型！</strong>' :
+                       i === 5 ? ' <strong>凑齐后 3 个点，第 2 个三角形骨架成型（拼成矩形）！</strong>' : '';
+        box.innerHTML = `<strong>vs 的 <code>void main()</code> 第 ${i + 1} 次执行（v${i} · ${v.name}）：</strong>显卡自动切出第 ${i} 组 <code>a_pos</code> 和 <code>a_color</code>，通过给 <code>gl_Position</code> 赋值定下位置，并把颜色放进 <code>v_color</code> 传给下一棒。${triTip}`;
+      } else if (currentStep === 7) {
+        pills[0].classList.add('done');
+        pills[1].classList.add('done');
+        pills[2].classList.add('active');
+        badge.textContent = '阶段 2：GPU 光栅化（找像素 + 渐变插值）';
+        box.innerHTML = `<strong>显卡内置魔法（光栅化）：</strong>不用你写任何代码！显卡把 2 个三角形盖住的区域切成成千上万个像素格子，并按每个像素离 3 个顶点的距离，自动算出平滑过渡的 <code>varying vec3 v_color</code>。`;
+      } else {
+        pills[0].classList.add('done');
+        pills[1].classList.add('done');
+        pills[2].classList.add('done');
+        pills[3].classList.add('active');
+        badge.textContent = '阶段 3：fs 逐像素涂色（可移动鼠标探色）';
+        box.innerHTML = `<strong>fs 的 <code>void main()</code> 对每个像素执行 1 次：</strong>拿到刚才插值好的 <code>v_color</code>，赋值给 <code>gl_FragColor</code> 涂上画布！<b>把鼠标移到右侧画布里</b>，可以看到该像素收到的实时 <code>v_color</code> 和输出色；也可以试试下面 2 个 10 秒小实验！`;
+      }
+
+      document.getElementById('btn-prev').disabled = currentStep === 0;
+      document.getElementById('btn-next').disabled = currentStep === 8;
+    }
+
+    function renderInspector() {
+      const el = document.getElementById('inspector');
+      if (currentStep === 0) {
+        el.innerHTML = `
+          <div class="item"><span>当前状态</span><span class="val">等待 gl.drawArrays</span></div>
+          <div class="item"><span>顶点总数</span><span class="val">6 个 (2 个三角形)</span></div>
+          <div class="item"><span>a_pos 步长</span><span class="val">2 floats / 顶点</span></div>
+          <div class="item"><span>a_color 步长</span><span class="val">3 floats / 顶点</span></div>
+        `;
+      } else if (currentStep >= 1 && currentStep <= 6) {
+        const v = VERTICES[currentStep - 1];
+        const sx = (v.pos[0] * scaleFactor).toFixed(2);
+        const sy = (v.pos[1] * scaleFactor).toFixed(2);
+        el.innerHTML = `
+          <div class="item"><span class="kw-attr">a_pos</span><span class="val">(${v.pos[0].toFixed(1)}, ${v.pos[1].toFixed(1)})</span></div>
+          <div class="item"><span class="kw-out">gl_Position</span><span class="val">(${sx}, ${sy}, 0.0, 1.0)</span></div>
+          <div class="item"><span class="kw-attr">a_color</span><span class="val"><span class="swatch" style="background:${rgbCss(v.col)}"></span>(${v.col.map(n=>n.toFixed(2)).join(', ')})</span></div>
+          <div class="item"><span class="kw-vary">v_color</span><span class="val">传给光栅化插值 →</span></div>
+        `;
+      } else if (currentStep === 7) {
+        el.innerHTML = `
+          <div class="item"><span>已组装图元</span><span class="val">2 个 TRIANGLES</span></div>
+          <div class="item"><span>生成片元</span><span class="val">三角形内所有像素格子</span></div>
+          <div class="item"><span class="kw-vary">v_color</span><span class="val">按三顶点距离自动加权混合</span></div>
+          <div class="item"><span>下一步</span><span class="val">逐个交给 fs 上色 →</span></div>
+        `;
+      } else {
+        const sample = hoverSample || { nx: 0, ny: 0, ...sampleTriangles(0, 0) };
+        if (sample && sample.vCol) {
+          el.innerHTML = `
+            <div class="item"><span>探查像素 NDC</span><span class="val">(${sample.nx.toFixed(2)}, ${sample.ny.toFixed(2)})</span></div>
+            <div class="item"><span>fs 执行次数</span><span class="val">每个像素各跑 1 次</span></div>
+            <div class="item"><span class="kw-vary">输入 v_color</span><span class="val"><span class="swatch" style="background:${rgbCss(sample.vCol)}"></span>(${sample.vCol.map(n=>n.toFixed(2)).join(', ')})</span></div>
+            <div class="item"><span class="kw-out">输出 gl_FragColor</span><span class="val"><span class="swatch" style="background:${rgbCss(sample.fragCol)}"></span>(${sample.fragCol.map(n=>n.toFixed(2)).join(', ')}, 1.0)</span></div>
+          `;
+        } else {
+          el.innerHTML = `
+            <div class="item"><span>当前鼠标</span><span class="val">在三角形外 (背景色)</span></div>
+            <div class="item"><span>提示</span><span class="val">移入彩色矩形查看像素值</span></div>
+            <div class="item"><span class="kw-vary">v_color</span><span class="val">—</span></div>
+            <div class="item"><span class="kw-out">gl_FragColor</span><span class="val">未执行 fs</span></div>
+          `;
+        }
+      }
+    }
+
+    function drawStage() {
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = '#111420';
+      ctx.fillRect(0, 0, W, H);
+
+      // Draw NDC Grid & Axes
+      const [left, top] = ndcToCanvas(-1, 1);
+      const [right, bottom] = ndcToCanvas(1, -1);
+      const [ox, oy] = ndcToCanvas(0, 0);
+
+      // NDC viewport border (-1..+1)
+      ctx.strokeStyle = '#23293d';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(left, top, right - left, bottom - top);
+
+      // Axes
+      ctx.strokeStyle = '#2d3650';
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(left, oy); ctx.lineTo(right, oy);
+      ctx.moveTo(ox, top); ctx.lineTo(ox, bottom);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Axis labels
+      ctx.fillStyle = '#64748b';
+      ctx.font = '11px ui-monospace, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('Y = +1.0', ox, top - 8);
+      ctx.fillText('Y = -1.0', ox, bottom + 15);
+      ctx.textAlign = 'right';
+      ctx.fillText('X = -1.0', left - 6, oy + 4);
+      ctx.textAlign = 'left';
+      ctx.fillText('X = +1.0', right + 6, oy + 4);
+      ctx.fillText('(0, 0)', ox + 5, oy - 6);
+
+      // Step 7: Coarse Rasterized Pixel Grid (visualizing rasterizer + varying interpolation)
+      if (currentStep === 7) {
+        const cell = 14;
+        for (let y = top; y < bottom; y += cell) {
+          for (let x = left; x < right; x += cell) {
+            const [nx, ny] = canvasToNdc(x + cell / 2, y + cell / 2);
+            const hit = sampleTriangles(nx, ny);
+            if (hit) {
+              ctx.fillStyle = rgbCss(hit.vCol);
+              ctx.globalAlpha = 0.85;
+              ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+              ctx.globalAlpha = 1;
+            }
+          }
+        }
+      }
+
+      // Step 8: Full Fragment Shader Smooth Fill (with optional sweep animation)
+      if (currentStep === 8) {
+        const img = ctx.getImageData(0, 0, W, H);
+        const data = img.data;
+        const maxScanY = Math.floor(top + (bottom - top) * scanProgress);
+        for (let py = Math.floor(top); py <= Math.min(Math.ceil(bottom), maxScanY); py++) {
+          for (let px = Math.floor(left); px <= Math.ceil(right); px++) {
+            const [nx, ny] = canvasToNdc(px, py);
+            const hit = sampleTriangles(nx, ny);
+            if (hit) {
+              const idx = (py * W + px) * 4;
+              data[idx]     = Math.round(hit.fragCol[0] * 255);
+              data[idx + 1] = Math.round(hit.fragCol[1] * 255);
+              data[idx + 2] = Math.round(hit.fragCol[2] * 255);
+              data[idx + 3] = 255;
+            }
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+
+        // Scanline beam while animating
+        if (scanProgress < 1) {
+          ctx.strokeStyle = '#ff642d';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(left, maxScanY);
+          ctx.lineTo(right, maxScanY);
+          ctx.stroke();
+        }
+      }
+
+      // Draw Triangle Outlines once formed
+      const placedCount = currentStep >= 7 ? 6 : currentStep;
+      const drawTriWire = (i0, i1, i2, color) => {
+        const pts = [VERTICES[i0], VERTICES[i1], VERTICES[i2]].map(v =>
+          ndcToCanvas(v.pos[0] * scaleFactor, v.pos[1] * scaleFactor)
+        );
+        ctx.strokeStyle = color;
+        ctx.lineWidth = currentStep === 8 ? 1 : 2;
+        ctx.setLineDash(currentStep === 8 ? [4, 4] : []);
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        ctx.lineTo(pts[1][0], pts[1][1]);
+        ctx.lineTo(pts[2][0], pts[2][1]);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.setLineDash([]);
+      };
+
+      if (placedCount >= 3) {
+        drawTriWire(0, 1, 2, currentStep === 8 ? 'rgba(255,255,255,0.22)' : '#38bdf8');
+      }
+      if (placedCount >= 6) {
+        drawTriWire(3, 4, 5, currentStep === 8 ? 'rgba(255,255,255,0.22)' : '#f2bf33');
+      }
+
+      // Draw Placed Vertices
+      for (let i = 0; i < placedCount; i++) {
+        const v = VERTICES[i];
+        const [cx, cy] = ndcToCanvas(v.pos[0] * scaleFactor, v.pos[1] * scaleFactor);
+        const isCurrent = currentStep >= 1 && currentStep <= 6 && i === currentStep - 1;
+
+        if (isCurrent) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+          ctx.fill();
+        }
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, isCurrent ? 7 : 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = rgbCss(v.col);
+        ctx.fill();
+        ctx.lineWidth = isCurrent ? 2.5 : 1.5;
+        ctx.strokeStyle = isCurrent ? '#fff' : '#0f1117';
+        ctx.stroke();
+
+        // Vertex tag (avoid overlap on shared corners v1/v3 and v2/v5)
+        if (currentStep <= 7 || isCurrent) {
+          const offsetX = v.pos[0] < 0 ? -12 : 12;
+          const offsetY = (i === 3 || i === 5) ? 16 : -10;
+          ctx.fillStyle = isCurrent ? '#fff' : '#cbd5e1';
+          ctx.font = `${isCurrent ? 'bold ' : ''}11px ui-monospace, Menlo, monospace`;
+          ctx.textAlign = v.pos[0] < 0 ? 'right' : 'left';
+          ctx.fillText(`v${i}`, cx + offsetX, cy + offsetY);
+        }
+      }
+
+      // Hover crosshair in Step 8
+      if (currentStep === 8 && hoverSample && hoverSample.vCol) {
+        const [hx, hy] = ndcToCanvas(hoverSample.nx, hoverSample.ny);
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(hx, hy, 6, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    function updateAll(triggerScan = false) {
+      if (scanRaf) { cancelAnimationFrame(scanRaf); scanRaf = null; }
+      renderCode();
+      renderSlices();
+      renderNarrationAndBadge();
+      renderInspector();
+
+      if (currentStep === 8 && triggerScan) {
+        scanProgress = 0;
+        const tick = () => {
+          scanProgress = Math.min(1, scanProgress + 0.06);
+          drawStage();
+          if (scanProgress < 1) scanRaf = requestAnimationFrame(tick);
+        };
+        tick();
+      } else {
+        scanProgress = 1;
+        drawStage();
+      }
+    }
+
+    function stopPlay() {
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+        document.getElementById('btn-play').textContent = '▶ 自动播放';
+      }
+    }
+
+    // Event bindings
+    document.getElementById('btn-prev').addEventListener('click', () => {
+      stopPlay();
+      if (currentStep > 0) {
+        currentStep--;
+        updateAll(false);
+      }
+    });
+
+    document.getElementById('btn-next').addEventListener('click', () => {
+      stopPlay();
+      if (currentStep < 8) {
+        currentStep++;
+        updateAll(currentStep === 8);
+      }
+    });
+
+    document.getElementById('btn-play').addEventListener('click', () => {
+      if (playTimer) {
+        stopPlay();
+        return;
+      }
+      if (currentStep === 8) currentStep = 0;
+      updateAll(false);
+      document.getElementById('btn-play').textContent = '⏸ 暂停播放';
+      playTimer = setInterval(() => {
+        if (currentStep < 8) {
+          currentStep++;
+          updateAll(currentStep === 8);
+        } else {
+          stopPlay();
+        }
+      }, 1150);
+    });
+
+    document.querySelectorAll('#stage-pills .pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        stopPlay();
+        currentStep = Number(btn.dataset.step);
+        updateAll(currentStep === 8);
+      });
+    });
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        codeMode = btn.dataset.mode;
+        renderCode();
+      });
+    });
+
+    document.getElementById('scale-slider').addEventListener('input', (e) => {
+      scaleFactor = parseFloat(e.target.value);
+      document.getElementById('scale-val').textContent = scaleFactor.toFixed(1);
+      if (currentStep === 0) currentStep = 8; // jump to visible result if user drags immediately
+      updateAll(false);
+    });
+
+    document.querySelectorAll('#fs-mode-group .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#fs-mode-group .seg-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        fsMode = btn.dataset.fs;
+        if (currentStep < 8) currentStep = 8; // show fragment shader output directly
+        updateAll(false);
+      });
+    });
+
+    canvas.addEventListener('mousemove', (e) => {
+      if (currentStep !== 8) return;
+      const rect = canvas.getBoundingClientRect();
+      const cx = (e.clientX - rect.left) * (W / rect.width);
+      const cy = (e.clientY - rect.top) * (H / rect.height);
+      const [nx, ny] = canvasToNdc(cx, cy);
+      const hit = sampleTriangles(nx, ny);
+      hoverSample = hit ? { nx, ny, ...hit } : { nx, ny, vCol: null, fragCol: null };
+      renderInspector();
+      drawStage();
+    });
+
+    canvas.addEventListener('mouseleave', () => {
+      if (currentStep !== 8) return;
+      hoverSample = null;
+      renderInspector();
+      drawStage();
+    });
+
+    // Init
+    updateAll(false);
+  </script>
+</body>
+</html>
